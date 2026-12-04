@@ -81,3 +81,7 @@ tools/test-installed.sh /path/to/server /path/to/addons /path/to/empty-fixture b
 ```
 
 The result is `build/libs/tensura_aci-0.1.35-dev.jar`. Windows can use `gradlew.bat`. The test script runs `base`, `full`, `crowd`, `targets`, `support`, `squad`, `restart`, `bosses`, `adaptation`, `switching`, `shared-caster`, `kijin`, `coverage`, `nightmares-family`, `nightmares-lances`, `nightmares-hammers`, `nightmares-cannons`, `nightmares-geysers`, `nightmares-bows`, `nightmares-blades`, `nightmares-saucers`, `nightmares-prisons`, `nightmares-ramparts`, `nightmares-unlimited`, `nightmares-unlimited-cap`, `nightmares-grapples`, `nightmares-floors`, `nightmares-floor-damage`, `nightmares-waters`, `patch` and unmodified `load` and `nightmares-load` scenarios. Its test copy includes fixtures that stay out of the distribution JAR. The full scenario also requires NEB 2.0.0.3, Nightmares 1.0.6.6, Nightmare Utils 0.1.0, Better Subordinates 1.2.4 and NEF 0.1.0-dev. The patch scenario additionally loads Luminous Asmodeus Patch 0.1.1-dev. The bosses scenario requires Nightmares and Nightmare Utils.
+
+## License
+
+Original ACI source code and associated documentation are licensed under the [MIT License](LICENSE). Third-party components, including Gradle wrapper materials and external mod dependencies, retain their respective licenses and notices. The MIT license does not grant rights to redistribute third-party mods or assets. See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution terms.
