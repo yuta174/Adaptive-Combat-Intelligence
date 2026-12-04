@@ -1,0 +1,1 @@
+{"required":true,"minVersion":"0.8","package":"dev.tensura.aci.mixin","compatibilityLevel":"JAVA_21","mixins":["HeldMixin","NativeInputMixin","ProjectileMixin","FlyingProjectileMixin"],"injectors":{"defaultRequire":1}}

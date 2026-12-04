@@ -1,0 +1,167 @@
+package dev.tensura.aci;
+
+import io.github.manasmods.manascore.skill.api.ManasSkillInstance;
+import io.github.manasmods.tensura.ability.magic.Magic;
+import io.github.manasmods.tensura.storage.TensuraStorages;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.neoforged.fml.ModList;
+import java.lang.reflect.Method;
+import java.lang.reflect.Field;
+import java.util.List;
+import java.util.Set;
+
+/** Exact-version, audited Nightmares support modes. This class never calls cast handlers directly. */
+final class NightmaresSupport {
+    private static final String PREFIX = "com.github.hvnbael.trnightmare.ability.magic.";
+    private static final String SHIELD = PREFIX+"maker.MakeShield";
+    private static final String ARCANE = PREFIX+"slayer.ArcaneSlayerSpellMagic";
+    private static final String WATERS=PREFIX+"water.HealingWatersMagic";
+    static final int WATERS_PULSE_LIMIT=40;
+    private static final Set<String> SHIELDS = Set.of("blood_make_shield","crystal_make_shield","gold_make_shield",
+        "ice_make_shield","sand_make_shield","shadow_make_shield","steel_make_shield","wood_make_shield");
+    private static final class Baseline {
+        static final boolean MATCHED = ModList.get().getModContainerById("trnightmare")
+            .map(mod -> mod.getModInfo().getVersion().toString().equals("1.0.6.6-neoforge-1.21.1")).orElse(false);
+    }
+    private static final class Maker {
+        static final List<AciApi.Adapter> ADAPTER = shield(PREFIX+"maker.MakerMagic","shielded",true);
+    }
+    private static final class Crystal {
+        static final List<AciApi.Adapter> ADAPTER = shield(PREFIX+"slayer.SchoolSlayerArts","carapaced",false);
+    }
+    private static final class Wards {
+        static final List<AciApi.Adapter> ADAPTER = shield(PREFIX+"slayer.SlayerForms","shieldSchool",false,true);
+    }
+    private static final class Sky {
+        static final List<AciApi.Adapter> ADAPTER = restoration();
+    }
+
+    private static final class Waters {
+        static final List<AciApi.Adapter> ADAPTER=healingWaters();
+    }
+
+    static boolean channelHeal(AciApi.Adapter adapter){return adapter instanceof HealingWaters;}
+
+    static boolean matched(){return Baseline.MATCHED;}
+
+    static List<AciApi.Adapter> get(ManasSkillInstance instance) {
+        var id = instance.getSkillId();
+        if (id == null || !id.getNamespace().equals("trnightmare") || !matched()) return List.of();
+        var type = instance.getSkill().getClass().getName();
+        if (type.equals(SHIELD) && SHIELDS.contains(id.getPath())) return Maker.ADAPTER;
+        if (type.equals(WATERS) && id.getPath().equals("healing_waters")) return Waters.ADAPTER;
+        if (type.equals(ARCANE)){
+            return switch(id.getPath()){
+                case "crystal_devil_carapace" -> Crystal.ADAPTER;
+                case "sky_god_restoration" -> Sky.ADAPTER;
+                case "fire_god_pyre_ward","sky_god_gale_wall" -> Wards.ADAPTER;
+                default -> List.of();
+            };
+        }
+        return List.of();
+    }
+    private static List<AciApi.Adapter> shield(String runtime, String state, boolean maker) {
+        return shield(runtime,state,maker,false);
+    }
+    private static List<AciApi.Adapter> shield(String runtime, String state, boolean maker, boolean usesSchool) {
+        try {
+            Method active = Class.forName(runtime).getMethod(state,LivingEntity.class);
+            if(active.getReturnType()!=(usesSchool?int.class:boolean.class))return List.of();
+            return List.of(new AciApi.Adapter() {
+                public AciApi.Role role(){return AciApi.Role.BUFF;}
+                public int mode(){return 0;}
+                public double priority(){return 75;}
+                public double range(Mob actor, ManasSkillInstance skill){return 1;}
+                public int castTicks(Mob actor, ManasSkillInstance skill){return ((Magic)skill.getSkill()).getCastingTime(skill,actor);}
+                public LivingEntity select(Mob actor, ManasSkillInstance skill){return null;}
+                public boolean faceFoeForSelf(){return maker;}
+                public boolean selfOnly(){return true;}
+                public boolean defensive(){return true;}
+                public boolean eligible(Mob actor, LivingEntity target, ManasSkillInstance skill){
+                    if(!Settings.nightmaresMagic || actor != target)return false;
+                    try {
+                        Object value=active.invoke(null,actor);
+                        return usesSchool ? Integer.valueOf(-1).equals(value) : Boolean.FALSE.equals(value);
+                    }
+                    catch(ReflectiveOperationException|RuntimeException|LinkageError error){return false;}
+                }
+            });
+        } catch(ReflectiveOperationException|RuntimeException|LinkageError error){return List.of();}
+    }
+    private static List<AciApi.Adapter> restoration() {
+        try {
+            Class<?> arts=Class.forName(PREFIX+"slayer.GodSlayerArts");
+            Method selector=arts.getDeclaredMethod("supportTarget",LivingEntity.class,double.class);
+            Method config=arts.getDeclaredMethod("cfg");
+            if(!selector.trySetAccessible() || !config.trySetAccessible())return List.of();
+            Object settings=config.invoke(null);
+            Field section=settings.getClass().getField("SkyRestoration");
+            Field range=section.getType().getField("range");
+            return List.of(new AciApi.Adapter() {
+                public AciApi.Role role(){return AciApi.Role.HEAL;}
+                public int mode(){return 0;}
+                public double priority(){return 96;}
+                public double range(Mob actor, ManasSkillInstance skill){
+                    try {return range.getDouble(section.get(config.invoke(null)));}
+                    catch(ReflectiveOperationException|RuntimeException|LinkageError error){return 0;}
+                }
+                public int castTicks(Mob actor, ManasSkillInstance skill){return ((Magic)skill.getSkill()).getCastingTime(skill,actor);}
+                public LivingEntity select(Mob actor, ManasSkillInstance skill){
+                    try {
+                        var actual=(LivingEntity)selector.invoke(null,actor,range(actor,skill));
+                        return actual == actor ? null : actual == null ? actor : actual;
+                    } catch(ReflectiveOperationException|RuntimeException|LinkageError error){
+                        // Null is the success sentinel for self. Report a non-null mismatch on error.
+                        return actor;
+                    }
+                }
+                public boolean eligible(Mob actor, LivingEntity target, ManasSkillInstance skill){
+                    return Settings.nightmaresMagic && (target == actor || actor.hasLineOfSight(target));
+                }
+                public boolean defensive(){return true;}
+            });
+        } catch(ReflectiveOperationException|RuntimeException|LinkageError error){return List.of();}
+    }
+    private static List<AciApi.Adapter> healingWaters(){
+        try{
+            Method config=Class.forName(WATERS).getDeclaredMethod("cfg");
+            if(!config.trySetAccessible())return List.of();
+            Field radius=config.getReturnType().getField("spellRadius");
+            Field rate=config.getReturnType().getField("maxHealthPerSecond");
+            Field efficiency=config.getReturnType().getField("healthPerMagicule");
+            Method ally=Class.forName("com.github.hvnbael.trnightmare.ability.skill.intrinsic.humansoul.SoulAllies")
+                .getMethod("isAlly",LivingEntity.class,LivingEntity.class);
+            return List.of(new HealingWaters(config,radius,rate,efficiency,ally));
+        }catch(ReflectiveOperationException|RuntimeException|LinkageError error){return List.of();}
+    }
+    private record HealingWaters(Method config,Field radius,Field rate,Field efficiency,Method ally) implements AciApi.Adapter {
+        public AciApi.Role role(){return AciApi.Role.HEAL;}
+        public int mode(){return 0;}
+        public double priority(){return 84;}
+        public boolean defensive(){return true;}
+        public int castTicks(Mob actor,ManasSkillInstance skill){return 0;}
+        public double range(Mob actor,ManasSkillInstance skill){
+            try{
+                Object settings=config.invoke(null);
+                double configured=radius.getDouble(settings);
+                double pulseRate=rate.getDouble(settings);
+                double magiculeEfficiency=efficiency.getDouble(settings);
+                // Fail closed rather than turn an oversized native area scan into a mob workload.
+                return Double.isFinite(configured)&&configured>0&&configured<=16
+                    &&Double.isFinite(pulseRate)&&pulseRate>0
+                    &&Double.isFinite(magiculeEfficiency)&&magiculeEfficiency>0?configured:0;
+            }catch(ReflectiveOperationException|RuntimeException|LinkageError error){return 0;}
+        }
+        // This native area pulse has no ray target. Only Combat's self/owner anchor can start it.
+        public LivingEntity select(Mob actor,ManasSkillInstance skill){return null;}
+        public boolean eligible(Mob actor,LivingEntity target,ManasSkillInstance skill){
+            if(!Settings.nightmaresMagic || (target!=actor&&!actor.hasLineOfSight(target))
+                || !(TensuraStorages.getExistenceFrom(actor).getMagicule()>0))return false;
+            try{return Boolean.TRUE.equals(ally.invoke(null,actor,target));}
+            catch(ReflectiveOperationException|RuntimeException|LinkageError error){return false;}
+        }
+    }
+
+    private NightmaresSupport(){}
+}
