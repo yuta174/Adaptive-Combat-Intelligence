@@ -1,0 +1,61 @@
+plugins { id 'base' }
+
+group = 'dev.tensura'
+version = '0.1.35-dev'
+
+// The NeoForge installer supplies the exact patched, named production classes.
+def runtime = providers.gradleProperty('neoForgeServer')
+def addons = providers.gradleProperty('compileAddons').orElse('deps')
+def classes = layout.buildDirectory.dir('classes/aci')
+def release = layout.buildDirectory.file("libs/tensura_aci-${version}.jar")
+def moduleDir = layout.buildDirectory.dir('deps/manas')
+def javaPaths = fileTree('src/main/java') { include '**/*.java' }
+
+def patched = runtime.map {
+    file("${it}/libraries/net/neoforged/neoforge/21.1.262/neoforge-21.1.262-server.jar")
+}
+def libraries = runtime.map { fileTree("${it}/libraries") { include '**/*.jar' } }
+def mixinExtrasModules = runtime.map { fileTree("${it}/modules") { include 'mixinextras-neoforge-*.jar' } }
+def serverMods = runtime.map { fileTree("${it}/mods") { include '*.jar' } }
+def compileAddons = addons.map { fileTree(it) { include '*.jar' } }
+
+tasks.register('extractManasModules', Sync) {
+    from {
+        def modFiles = files(compileAddons, serverMods).files
+        def manas = modFiles.find { it.name == 'manascore-neoforge-4.0.0.2.jar' }
+        if (!manas) throw new GradleException('ManasCore 4.0.0.2 is required in the compile addon directory or server mods.')
+        zipTree(manas)
+    }
+    include 'META-INF/jars/*.jar'
+    into moduleDir
+}
+
+tasks.register('compileAci', Exec) {
+    if (!runtime.isPresent()) {
+        throw new GradleException('Set -PneoForgeServer to an installed NeoForge 21.1.262 production server directory.')
+    }
+    dependsOn 'extractManasModules'
+    def classpath = files(patched, libraries, mixinExtrasModules, compileAddons, serverMods, fileTree(moduleDir))
+    inputs.files(javaPaths, classpath)
+    outputs.dir(classes)
+    doFirst {
+        if (JavaVersion.current() != JavaVersion.VERSION_21) throw new GradleException('Run Gradle with a Java 21 JDK.')
+        if (!patched.get().isFile()) throw new GradleException('The patched NeoForge 21.1.262 server JAR was not found.')
+        delete classes
+        classes.get().asFile.mkdirs()
+        commandLine new File(System.getProperty('java.home'), 'bin/java'), '-m', 'jdk.compiler/com.sun.tools.javac.Main',
+            '-proc:none', '-source', '21', '-target', '21', '-classpath', classpath.asPath, '-d', classes.get().asFile
+        args javaPaths.files.sort()
+    }
+}
+
+tasks.register('aciJar', Jar) {
+    dependsOn 'compileAci'
+    archiveFileName = release.get().asFile.name
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from classes
+    from 'src/main/resources'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+tasks.named('assemble') { dependsOn 'aciJar' }

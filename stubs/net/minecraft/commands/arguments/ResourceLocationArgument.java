@@ -1,0 +1,2 @@
+package net.minecraft.commands.arguments;
+public class ResourceLocationArgument implements com.mojang.brigadier.arguments.ArgumentType<net.minecraft.resources.ResourceLocation>{public static ResourceLocationArgument id(){return null;} public static net.minecraft.resources.ResourceLocation getId(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> c,String n){return null;}}

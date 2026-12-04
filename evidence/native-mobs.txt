@@ -1,0 +1,41 @@
+ACI 0.1.35-dev native mob checkpoint
+Fixture setup needed nonzero native spiritual health: the initial spawn lacked enough and died from Insanity. No production bypass.
+=== native mob ===
+ACI-PASS registered Nightmares Kijin and Ogre match the opt-in exact-version gate
+ACI-PASS NightmareUtils keeps allowed spells while ACI handles denied spells
+ACI-PASS adapter available for tensura:lightning_lance on entity.trnightmare.kijin
+ACI-PASS adapter available for tensura:lightning_lance on entity.trnightmare.kijin
+ACI-PASS adapter available for tensura:healer on entity.trnightmare.ogre
+ACI-PASS adapter available for tensura:healer on entity.tensura.goblin
+ACI-PASS owned Kijin casts an unslotted zero-mastery Lightning Lance and lands native damage
+ACI-PASS owned Nightmare Ogre and base Tensura Goblin both cast their learned native self-heal
+ACI-PASS wild Kijin stays outside ACI even when it has the same skill and target
+ACI-PASS ACI leaves ownership unchanged
+ACI-FIXTURE-DONE
+=== base ===
+ACI-PASS recognized live adapter for tensura:healer
+ACI-PASS recognized live adapter for tensura:strength_aspectual
+ACI-PASS substituted activation never runs either native effect
+ACI-PASS substituted activation leaves no held input
+ACI-PASS veto restores the borrowed native slot
+ACI-PASS Healer increases health and consumes magicules
+ACI-PASS native Healer cooldown applied
+ACI-PASS successful heal restores the original preset
+ACI-PASS charged Strength grants the native effect
+ACI-PASS recognized live adapter for tensura:fire_bolt
+ACI-PASS Fire Bolt completes native charge and damages intended victim
+ACI-PASS completed Fire Bolt clears held input
+ACI-PASS mid-charge alliance change prevents release and clears the hold
+ACI-PASS projectile and cancellation restore the original preset
+ACI-PASS replacing the live instance during charge prevents stale release
+ACI-PASS encounter memory survives native mob NBT serialization and reload
+ACI-FIXTURE-DONE
+=== policy ===
+Decision budget assertions passed: 9
+Memory assertions passed (stub NBT): 28
+Planning, specialization and evolution gate assertions passed: 28
+Policy assertions passed: 41
+Spell discovery assertions passed: 20
+Tactical and resource policy assertions passed: 40
+Team, combo and boss policy assertions passed: 40
+9ebfd1854b25a478c634f3a56ecbc23b662ea4169a5d61c714975755e9276d60  build/libs/tensura_aci-0.1.35-dev.jar

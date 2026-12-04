@@ -1,0 +1,10 @@
+[[mods]]
+modId="aci_fixture"
+version="1"
+displayName="ACI verification fixture"
+[[dependencies.aci_fixture]]
+modId="tensura_aci"
+type="required"
+versionRange="[0.1.35-dev]"
+ordering="AFTER"
+side="SERVER"

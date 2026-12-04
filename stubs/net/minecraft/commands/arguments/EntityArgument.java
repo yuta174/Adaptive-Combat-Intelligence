@@ -1,0 +1,2 @@
+package net.minecraft.commands.arguments;
+public class EntityArgument implements com.mojang.brigadier.arguments.ArgumentType<Object>{public static EntityArgument entity(){return null;} public static net.minecraft.world.entity.Entity getEntity(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> c,String n) throws com.mojang.brigadier.exceptions.CommandSyntaxException{return null;}}

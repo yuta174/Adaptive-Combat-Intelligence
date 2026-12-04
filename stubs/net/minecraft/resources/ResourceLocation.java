@@ -1,0 +1,1 @@
+package net.minecraft.resources; public class ResourceLocation {public static ResourceLocation fromNamespaceAndPath(String n,String p){return null;} public String getNamespace(){return null;} public String getPath(){return null;}}
