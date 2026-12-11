@@ -44,7 +44,7 @@ final class UltimateAdapters {
             public LivingEntity select(Mob e,ManasSkillInstance i){return null;} // mode 3 without sneaking always selects self
             private double cost(Mob e,ManasSkillInstance i){try{Object cfg=config.invoke(i.getSkill());double v=cfg.getClass().getField(i.isMastered(e)?"magiculeCostArousalMastered":"magiculeCostArousal").getDouble(cfg);return Double.isFinite(v)&&v>0?v:Double.NaN;}catch(ReflectiveOperationException|RuntimeException ex){return Double.NaN;}}
             public double estimatedMagiculeCost(Mob e,LivingEntity t,ManasSkillInstance i,double nativeCost){return Math.max(nativeCost,Math.max(0,e.getMaxHealth()-e.getHealth())*cost(e,i));}
-            public boolean eligible(Mob e,LivingEntity t,ManasSkillInstance i){var x=TensuraStorages.getExistenceFrom(e);double unit=cost(e,i);return Settings.ultimateSkills&&t==e&&!e.isShiftKeyDown()&&e.getHealth()<e.getMaxHealth()*.55f&&Double.isFinite(unit)&&x!=null&&x.getMagicule()>=unit;}
+            public boolean eligible(Mob e,LivingEntity t,ManasSkillInstance i){var x=TensuraStorages.getExistenceFrom(e);double unit=cost(e,i);return (Settings.ultimateSkills||VerifiedLanes.asmodeus(e,i,3))&&t==e&&!e.isShiftKeyDown()&&e.getHealth()<e.getMaxHealth()*.55f&&Double.isFinite(unit)&&x!=null&&x.getMagicule()>=unit;}
         });
     }catch(ReflectiveOperationException|RuntimeException|LinkageError ex){return List.of();}}
 }

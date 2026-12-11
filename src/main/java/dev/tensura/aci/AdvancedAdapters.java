@@ -1,8 +1,15 @@
 package dev.tensura.aci;
 import io.github.manasmods.manascore.skill.api.ManasSkillInstance;
+import io.github.manasmods.tensura.ability.skill.Skill;
+import io.github.manasmods.tensura.ability.skill.unique.BerserkSkill;
+import io.github.manasmods.tensura.ability.skill.unique.FalsifierSkill;
+import java.util.function.Supplier;
+import net.minecraft.core.Holder;
+import net.minecraft.world.effect.MobEffect;
 import io.github.manasmods.tensura.util.ObjectSelectionHelper;
 import io.github.manasmods.tensura.storage.TensuraStorages;
 import io.github.manasmods.tensura.registry.attribute.TensuraAttributes;
+import io.github.manasmods.tensura.registry.effect.TensuraMobEffects;
 import net.minecraft.world.entity.*;
 import java.util.*;
 import java.lang.reflect.Field;
@@ -11,7 +18,10 @@ import static dev.tensura.aci.AciApi.Role.*;
 final class AdvancedAdapters {
     private static final String P="io.github.manasmods.tensura.ability.skill.";
     private static final Map<Class<?>,List<AciApi.Adapter>> CACHE=new HashMap<>();
-    static List<AciApi.Adapter> get(ManasSkillInstance i){return CACHE.computeIfAbsent(i.getSkill().getClass(),AdvancedAdapters::create);}
+    static List<AciApi.Adapter> get(ManasSkillInstance i) {
+        var uniqueBuff = uniqueBuff(i);
+        return uniqueBuff != null ? List.of(uniqueBuff) : CACHE.computeIfAbsent(i.getSkill().getClass(), AdvancedAdapters::create);
+    }
     private static List<AciApi.Adapter> create(Class<?> c){try{
         return switch(c.getName()){
             case P+"extra.SteelStrengthSkill" -> {var effect=Effects.resolve("tensura:STRENGTHEN");yield List.of(new AciApi.Adapter(){
@@ -19,11 +29,57 @@ final class AdvancedAdapters {
                 public int castTicks(Mob e,ManasSkillInstance i){return 0;} public double range(Mob e,ManasSkillInstance i){return 1;} public LivingEntity select(Mob e,ManasSkillInstance i){return null;}
                 public boolean eligible(Mob e,LivingEntity t,ManasSkillInstance i){return Settings.extraSkills&&t==e&&!i.isToggled()&&effect!=null&&!e.hasEffect(effect);}
             });}
+            case P+"unique.DivineBerserkerSkill" -> List.of(DIVINE_BERSERKER);
             case P+"unique.HealerSkill" -> List.of(healer(c));
             case P+"unique.OppressorSkill" -> {Object cfg=config(c);yield List.of(movement(cfg,0,"repelRange",true),movement(cfg,1,"attractRange",false));}
             default -> List.of();
         };
     }catch(ReflectiveOperationException|RuntimeException|LinkageError ex){System.getLogger("TensuraACI").log(System.Logger.Level.WARNING,"Advanced adapter unavailable: "+c.getName(),ex);return List.of();}}
+    private static final AciApi.Adapter RAGE = uniqueBuff(
+        () -> TensuraMobEffects.getReference(TensuraMobEffects.STRENGTHEN), 68);
+    private static final AciApi.Adapter CONCEALMENT = uniqueBuff(
+        () -> TensuraMobEffects.getReference(TensuraMobEffects.FALSIFIER), 62);
+
+    private static AciApi.Adapter uniqueBuff(Supplier<Holder<MobEffect>> effect, double priority) {
+        return new StandardCast.Profile(BUFF, 0, priority, false, false,
+            (actor, skill) -> 1, (actor, skill, range) -> null,
+            (actor, target, skill) -> actor == target && !actor.isShiftKeyDown()
+                && Combat.currentHostile(actor) != null && !actor.hasEffect(effect.get()),
+            target -> null, true);
+    }
+
+    static AciApi.Adapter uniqueBuff(ManasSkillInstance instance) {
+        if (instance.getSkillId() == null || instance.isToggled()
+                || !(instance.getSkill() instanceof Skill skill)) return null;
+        var type = skill.getClass();
+        return switch (instance.getSkillId().toString()) {
+            case "tensura:berserk" -> type == BerserkSkill.class && instance.getModes() == 2
+                && "berserk.rage".equals(skill.getModeId(instance, 0)) ? RAGE : null;
+            case "tensura:falsifier" -> type == FalsifierSkill.class && instance.getModes() == 3
+                && "falsifier.concealment".equals(skill.getModeId(instance, 0)) ? CONCEALMENT : null;
+            default -> null;
+        };
+    }
+
+    private static final AciApi.Adapter DIVINE_BERSERKER = new AciApi.Adapter() {
+        public AciApi.Role role() { return BUFF; }
+        public int mode() { return 0; }
+        public boolean pressed() { return true; }
+        public boolean selfOnly() { return true; }
+        public double priority() { return 66; }
+        public int castTicks(Mob actor, ManasSkillInstance skill) { return 0; }
+        public double range(Mob actor, ManasSkillInstance skill) { return 1; }
+        public LivingEntity select(Mob actor, ManasSkillInstance skill) { return null; }
+        public boolean eligible(Mob actor, LivingEntity target, ManasSkillInstance skill) {
+            return actor == target && VerifiedLanes.divineBerserker(actor, skill, 0) && Combat.currentHostile(actor) != null
+                && !actor.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.OGRE_BERSERKER));
+        }
+    };
+
+    static boolean divineBerserker(AciApi.Adapter adapter) {
+        return adapter == DIVINE_BERSERKER;
+    }
+
     private static AciApi.Adapter healer(Class<?> type) throws ReflectiveOperationException {
         Object config = config(type);
         Field normal = config.getClass().getField("magiculeCostHP");
@@ -56,7 +112,7 @@ final class AdvancedAdapters {
                 }
             }
             public boolean eligible(Mob actor, LivingEntity target, ManasSkillInstance skill) {
-                return Settings.uniqueSkills && (target == actor || actor.hasLineOfSight(target));
+                return (Settings.uniqueSkills||VerifiedLanes.healer(actor,skill,0)) && (target == actor || actor.hasLineOfSight(target));
             }
         };
     }

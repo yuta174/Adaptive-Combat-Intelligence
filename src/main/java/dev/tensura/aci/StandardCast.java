@@ -17,8 +17,18 @@ final class StandardCast {
     interface Observe { Boolean applied(LivingEntity target); }
 
     record Profile(AciApi.Role role, int mode, double priority, boolean projectile,
-                   boolean defensive, Range distance, Target target, Check check, Observe observe)
+                   boolean defensive, Range distance, Target target, Check check, Observe observe, boolean pressed, int fixedHeldTicks)
             implements AciApi.Adapter {
+        Profile(AciApi.Role role, int mode, double priority, boolean projectile, boolean defensive,
+                Range distance, Target target, Check check, Observe observe) {
+            this(role, mode, priority, projectile, defensive, distance, target, check, observe, false, -1);
+        }
+
+        Profile(AciApi.Role role, int mode, double priority, boolean projectile, boolean defensive,
+                Range distance, Target target, Check check, Observe observe, boolean pressed) {
+            this(role, mode, priority, projectile, defensive, distance, target, check, observe, pressed, -1);
+        }
+
         @Override public double range(Mob caster, ManasSkillInstance skill) {
             return distance.get(caster, skill);
         }
@@ -28,7 +38,7 @@ final class StandardCast {
         }
 
         @Override public int castTicks(Mob caster, ManasSkillInstance skill) {
-            return skill.getSkill() instanceof Magic magic ? magic.getCastingTime(skill, caster) : -1;
+            return pressed ? 0 : fixedHeldTicks>=0 ? fixedHeldTicks : skill.getSkill() instanceof Magic magic ? magic.getCastingTime(skill, caster) : -1;
         }
 
         @Override public boolean eligible(Mob caster, LivingEntity victim, ManasSkillInstance skill) {

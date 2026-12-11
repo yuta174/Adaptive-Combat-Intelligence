@@ -1,7 +1,7 @@
 plugins { id 'base' }
 
 group = 'dev.tensura'
-version = '0.1.35-dev'
+version = '0.1.102-wind-250-lab'
 
 // The NeoForge installer supplies the exact patched, named production classes.
 def runtime = providers.gradleProperty('neoForgeServer')

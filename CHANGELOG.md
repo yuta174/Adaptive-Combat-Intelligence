@@ -1,4 +1,15 @@
-## 0.1.35-dev (Kijin and Ogre experiment)
+# Changelog
+
+## 0.1.102-wind-250-lab
+
+- Adds learned, unmastered Wind Blade and Wind Cutter for ordinary unowned Zombies fighting eligible mobs on the pinned NeoForge 21.1.250 base profile.
+- Uses native projectile casting and payment, including the Wind spirit requirement for Wind Blade. Preserves target revalidation and Nightmare's existing reservation guard.
+- Two connected clients without ACI remained connected during the isolated Wind qualification. The same production JAR passed the Recovery and Full Recovery dedicated regression.
+- Prior .101 coverage adds native Recovery and Full Recovery. This snapshot retains the previously tested native combat paths under their existing scope.
+- This test prerelease covers the documented exact base stack.
+
+## Earlier public development history
+
 
 - Opt-in learned spell casting for owned Nightmares Kijin and Ogres, with per-skill separation from NightmareUtils autocast.
 

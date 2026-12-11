@@ -17,6 +17,7 @@ final class AbilityCoverage {
         var modes = AciApi.supportedModes(skill).stream().filter(mode -> mode >= 0 && mode < declared).sorted().toList();
         String category = !modes.isEmpty() ? modes.size() == declared ? "adapter" : "partial adapter"
             : AciApi.supportsToggle(skill) ? "toggle adapter"
+            : AciApi.supportsTouch(skill) ? "touch adapter"
             : skill.getSkill() instanceof ResistSkill ? "native resistance"
             : "no ACI adapter";
         return new Row(declared, modes, category);

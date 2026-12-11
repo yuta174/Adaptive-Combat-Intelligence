@@ -1,0 +1,140 @@
+package dev.tensura.aci;
+
+import io.github.manasmods.manascore.skill.api.ManasSkillInstance;
+import io.github.manasmods.tensura.ability.TensuraSkill;
+import io.github.manasmods.tensura.ability.skill.Skill;
+import io.github.manasmods.tensura.entity.monster.LizardmanEntity;
+import io.github.manasmods.tensura.registry.effect.TensuraMobEffects;
+import io.github.manasmods.tensura.storage.TensuraStorages;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.effect.*;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.monster.Zombie;
+import net.neoforged.fml.ModList;
+
+/** Shared single self-effect press. A mode must be audited and supply a guarded native callback. */
+public final class NativeSelfEffectPress {
+    private record Mode(ResourceLocation id,String type,int mode,String nativeMode,int modeCount,
+                        Supplier<Holder<MobEffect>> effect,BooleanSupplier enabled){}
+    private static final Mode FORTUNA=new Mode(ResourceLocation.parse("foxablazeultimate:fortuna"),
+        "com.foxablazeultimate.ability.skill.fortuna.FortunaSkill",3,"fortuna.sacred_haki_coat",4,
+        ()->TensuraMobEffects.getReference(TensuraMobEffects.HAKI_COAT),()->Settings.fortunaCoat);
+    private static final StandardCast.Profile PROFILE=new StandardCast.Profile(AciApi.Role.BUFF,FORTUNA.mode(),67,false,true,
+        (m,s)->1,(m,s,r)->null,(m,t,s)->m==t&&eligible(FORTUNA,m,Combat.currentHostile(m),s),t->null,true);
+    private static final ThreadLocal<Scope> ACTIVE=new ThreadLocal<>();
+    private static final class Scope{
+        final Mode mode; final Mob actor; final LivingEntity enemy; final ManasSkillInstance skill; final int key;
+        final double cost,before;
+        boolean storing,dispatching,entered,triedDebit,paid,triedInstall,installed;
+        MobEffectInstance pending;
+        Scope(Mode mode,Mob actor,LivingEntity enemy,ManasSkillInstance skill,int key){
+            this.mode=mode;this.actor=actor;this.enemy=enemy;this.skill=skill;this.key=key;
+            cost=cost(mode,actor,skill);before=mp(actor);
+        }
+    }
+    private static final class Stack {
+        static final boolean READY=ready();
+        static boolean ready(){
+            var list=ModList.get();
+            if(!ScopedFields.baseVersion()||!list.isLoaded("foxablazeultimate"))return false;
+            var allowed=Set.of("minecraft","neoforge","architectury","geckolib","smartbrainlib","terrablender",
+                "tensura","tensura_aci","aci_fixture","foxablazeultimate","trnightmare","nightmareutils","textanimator",
+                "manascore","manascore_architectury","manascore_attribute","manascore_command","manascore_config",
+                "manascore_inventory","manascore_keybind","manascore_network","manascore_race","manascore_skill","manascore_storage");
+            if(list.getMods().stream().anyMatch(x->!allowed.contains(x.getModId())))return false;
+            boolean pair=list.isLoaded("trnightmare");
+            if(pair!=list.isLoaded("nightmareutils")||pair!=list.isLoaded("textanimator"))return false;
+            try{
+                return NightmareDiscovery.hasDigest("tensura","e89a4c8d3c67082ce4c21e8f0bf53098cf4cccf1b26499aa1ebb7b38b5540549")
+                    &&NightmareDiscovery.hasDigest("manascore","29c4bbdb2ff97518a655d189cb94fdca1f8807380e93c27d260bd75a188a508d")
+                    &&NightmareDiscovery.hasDigest("foxablazeultimate","90cab0f9274f804e2e6eafac15dd1521385d317a563a0583661e089d911e5472")
+                    &&(!pair||NightmareDiscovery.hasDigest("trnightmare","46b7164fdbbc01e3261d85f8fd967133ae0f9ac3aa4bb1e479c797ae85db0fd0")
+                      &&NightmareDiscovery.hasDigest("nightmareutils","1355bcb85cf7d74994910ab507ead0f87e97975f4146bd0231f06b1cef743b85")
+                      &&NightmareDiscovery.hasDigest("textanimator","fee59166ca0328d3acf9548beaa123ca096cbebbe88c0a50251cfa86ac18d7b0"));
+            }catch(java.io.IOException|java.security.GeneralSecurityException|RuntimeException e){return false;}
+        }
+    }
+    static AciApi.Adapter adapter(ManasSkillInstance s){return FORTUNA.id().equals(s.getSkillId())&&Stack.READY&&exact(FORTUNA,s)?PROFILE:null;}
+    static boolean tracked(AciApi.Adapter p){return p==PROFILE;}
+    static boolean exact(Mode m,ManasSkillInstance s){
+        return s!=null&&m.id().equals(s.getSkillId())&&s.getSkill() instanceof Skill skill
+            &&skill.getClass().getName().equals(m.type())&&s.getModes()==m.modeCount()
+            &&m.nativeMode().equals(skill.getModeId(s,m.mode()));
+    }
+    private static double cost(Mode mode,Mob a,ManasSkillInstance s){return ((TensuraSkill)s.getSkill()).getMagiculeCost(a,s,mode.mode());}
+    private static double mp(LivingEntity a){return TensuraStorages.getExistenceFrom(a).getMagicule();}
+    private static boolean valid(Mode mode,Mob a,LivingEntity foe,ManasSkillInstance s){
+        if(!Settings.enabled||!(mode.enabled().getAsBoolean()||VerifiedLanes.fortuna(a,s,mode.mode()))||!Stack.READY||!exact(mode,s)
+            ||a.getClass()!=LizardmanEntity.class&&a.getClass()!=Zombie.class||!Combat.ordinaryMovementMob(a)||a.isPassenger()
+            ||a.getPersistentData().getBoolean("ego_body")||StockCastOwnership.blocksAci(a)||foe==null||!(foe instanceof Mob)
+            ||!Combat.stillTargets(a,foe)||a.distanceToSqr(foe)>144||!NativeOwnership.singleOwnerLane(a,foe,Combat.owner(a))
+            ||!(a.level() instanceof ServerLevel w)||!w.getServer().isSameThread()||w.getEntity(a.getUUID())!=a
+            ||s.isToggled()||s.shouldRemove()||s.onCoolDown(mode.mode())||!s.canInteractSkill(a)||!s.canActivateSkill(a,mode.mode()))return false;
+        double cost=cost(mode,a,s);
+        return Double.isFinite(cost)&&cost>0&&cost<=10_000&&((TensuraSkill)s.getSkill()).getAuraCost(a,s,mode.mode())==0;
+    }
+    private static boolean eligible(Mode mode,Mob a,LivingEntity foe,ManasSkillInstance s){
+        return valid(mode,a,foe,s)&&!a.hasEffect(mode.effect().get())&&mp(a)>=cost(mode,a,s);
+    }
+    static boolean press(Mob a,LivingEntity foe,ManasSkillInstance s,int key,BooleanSupplier original){
+        if(ACTIVE.get()!=null||!eligible(FORTUNA,a,foe,s)||!Combat.authorizesSelfEffectPress(a,foe,s,key,FORTUNA.mode()))return false;
+        var c=new Scope(FORTUNA,a,foe,s,key);ACTIVE.set(c);
+        try{boolean dispatched=original.getAsBoolean();return dispatched&&c.installed;}
+        finally{ACTIVE.remove();}
+    }
+    private static Scope scope(LivingEntity a){var c=ACTIVE.get();return c!=null&&c.actor==a?c:null;}
+    public static boolean scoped(LivingEntity a){return scope(a)!=null;}
+    private static boolean match(Scope c,ManasSkillInstance s,int key,int mode){return c.skill==s&&c.key==key&&c.mode.mode()==mode;}
+    private static boolean authority(Scope c){
+        return valid(c.mode,c.actor,c.enemy,c.skill)&&cost(c.mode,c.actor,c.skill)==c.cost
+            &&Combat.authorizesSelfEffectPress(c.actor,c.enemy,c.skill,c.key,c.mode.mode());
+    }
+    public static boolean store(LivingEntity a,ManasSkillInstance s,int key,int mode,BooleanSupplier original){
+        var c=scope(a);if(c==null)return original.getAsBoolean();
+        if(c.storing||!match(c,s,key,mode))return false;
+        c.storing=true;try{return original.getAsBoolean();}finally{c.storing=false;}
+    }
+    public static void dispatch(LivingEntity a,ManasSkillInstance s,int key,int mode,Runnable original){
+        var c=scope(a);if(c==null){original.run();return;}
+        if(!c.storing||c.dispatching||!match(c,s,key,mode)||!eligible(c.mode,c.actor,c.enemy,s)||!authority(c))return;
+        c.dispatching=true;try{original.run();}finally{c.dispatching=false;}
+    }
+    public static boolean enter(LivingEntity a,ManasSkillInstance s,int key,int mode){
+        var c=scope(a);if(c==null)return true;
+        if(!c.dispatching||c.entered||!match(c,s,key,mode)||!authority(c)||a.hasEffect(c.mode.effect().get()))return false;
+        c.entered=true;return true;
+    }
+    public static boolean debit(LivingEntity a,ManasSkillInstance s,int mode,BooleanSupplier original){
+        var c=scope(a);if(c==null)return original.getAsBoolean();
+        if(!c.entered||c.triedDebit||c.skill!=s||c.mode.mode()!=mode||!authority(c)||a.hasEffect(c.mode.effect().get())||mp(a)!=c.before)return true;
+        c.triedDebit=true;
+        boolean refused=original.getAsBoolean();
+        c.paid=!refused&&Math.abs(c.before-mp(a)-c.cost)<.001;
+        return !c.paid;
+    }
+    public static boolean install(LivingEntity a,MobEffectInstance effect,BooleanSupplier original){
+        var c=scope(a);if(c==null)return original.getAsBoolean();
+        if(!c.paid||c.triedInstall||!authority(c)||a.hasEffect(c.mode.effect().get())||!effect.is(c.mode.effect().get())
+            ||effect.getDuration()<1||effect.getDuration()>3600||effect.getAmplifier()!=0)return false;
+        c.triedInstall=true;c.pending=effect;
+        try{
+            boolean installed=original.getAsBoolean();
+            c.installed=installed&&a.getEffect(c.mode.effect().get())==effect;
+            if(c.installed&&Settings.debug)System.getLogger("TensuraACI").log(System.Logger.Level.INFO,
+                "ACI native self-effect applied "+c.mode.id()+" mode="+c.mode.mode()+" actor="+a.getUUID());
+            return installed;
+        }finally{c.pending=null;}
+    }
+    public static boolean allowWrite(LivingEntity a,MobEffectInstance effect,Entity source){
+        var c=scope(a);
+        return c==null||c.pending!=effect||(source==null&&!a.hasEffect(c.mode.effect().get())&&authority(c));
+    }
+    /** A native apply event can inspect whether it belongs to the exact live ACI transaction. */
+    public static boolean applying(LivingEntity a,MobEffectInstance exact){var c=scope(a);return c!=null&&c.paid&&c.pending==exact;}
+    private NativeSelfEffectPress(){}
+}

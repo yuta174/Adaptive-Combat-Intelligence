@@ -1,6 +1,9 @@
 package dev.tensura.aci;
 import io.github.manasmods.manascore.skill.api.ManasSkillInstance;
 import io.github.manasmods.tensura.util.ObjectSelectionHelper;
+import io.github.manasmods.tensura.ability.magic.aspectual.barrier.BarrierMagic;
+import io.github.manasmods.tensura.ability.magic.aspectual.barrier.MagicBarrierMagic;
+import io.github.manasmods.tensura.registry.effect.TensuraMobEffects;
 import net.minecraft.world.entity.*;
 import java.lang.reflect.Field;
 import java.util.*;
@@ -30,7 +33,30 @@ final class NativeAdapters {
         Map.entry(P+"aspectual.wind.WindProtectionMagic",new Spec(BUFF,73,false,false,"tensura:WIND_PROTECTION",0,true,false)),
         Map.entry(P+"aspectual.recovery.AntidoteMagic",new Spec(BUFF,94,false,false,null,0,false,false)));
     private static final Map<Class<?>,Optional<AciApi.Adapter>> CACHE=new HashMap<>();
-    static AciApi.Adapter get(ManasSkillInstance i){Class<?> c=i.getSkill().getClass(); Spec s=SPECS.get(c.getName()); if(s==null)return ProjectileSpells.adapter(c);return CACHE.computeIfAbsent(c,k->create(k,s)).orElse(null);}
+    static AciApi.Adapter get(ManasSkillInstance i){if(barrierSkill(i))return BARRIER;Class<?> c=i.getSkill().getClass(); Spec s=SPECS.get(c.getName()); if(s==null)return ProjectileSpells.adapter(i);return CACHE.computeIfAbsent(c,k->create(k,s)).orElse(null);}
+    private static final StandardCast.Profile BARRIER = new StandardCast.Profile(BUFF, 0, 72, false, true,
+        (actor, skill) -> 1, (actor, skill, range) -> null,
+        (actor, target, skill) -> actor == target && Combat.currentHostile(actor) != null
+            && !actor.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.PHYSICAL_BARRIER))
+            && !actor.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.MAGIC_BARRIER)),
+        target -> null);
+
+    static boolean barrierSkill(ManasSkillInstance skill) {
+        if (skill.getSkillId() == null) return false;
+        var type = skill.getSkill().getClass();
+        if (type != BarrierMagic.class && type != MagicBarrierMagic.class) return false;
+        if (skill.getModes() != 1) return false;
+        return switch (skill.getSkillId().toString()) {
+            case "tensura:barrier" -> type == BarrierMagic.class;
+            case "tensura:magic_barrier" -> type == MagicBarrierMagic.class;
+            default -> false;
+        };
+    }
+
+    static boolean barrier(AciApi.Adapter adapter) {
+        return adapter == BARRIER;
+    }
+
     private static Optional<AciApi.Adapter> create(Class<?> c,Spec s){
         try {var effect=Effects.resolve(s.effect); if(s.effect!=null&&effect==null)return Optional.empty(); boolean invisible=c.getSimpleName().equals("InvisibleMagic"),lighten=c.getSimpleName().equals("LightenMagic"); var conceal=invisible?Effects.resolve("tensura:PRESENCE_CONCEALMENT"):null; boolean antidote=c.getSimpleName().equals("AntidoteMagic"); boolean support=antidote||c.getSimpleName().equals("HealthcareMagic")||c.getSimpleName().equals("WindProtectionMagic"); var jump=lighten?Effects.resolve("vanilla:JUMP"):null; if(invisible&&conceal==null||lighten&&jump==null)return Optional.empty(); Field config=c.getDeclaredField("CONFIG");if(!config.trySetAccessible())return Optional.empty(); Object cfg=config.get(null);Field range=s.self?null:cfg.getClass().getField("range");Field mastered=s.masteredRange?cfg.getClass().getField("rangeMastered"):range;
             return Optional.of(new StandardCast.Profile(s.role, s.mode, s.priority, false,

@@ -41,6 +41,19 @@ final class Diagnostics {
                     context.getSource().sendSystemMessage(Component.literal("ACI combat observations cleared for " + mob.getStringUUID()));
                     return 1;
                 }))))
+            .then(Commands.literal("nightmare-discovery")
+                .then(Commands.argument("mob", EntityArgument.entity()).executes(context -> {
+                    if (!(EntityArgument.getEntity(context, "mob") instanceof Mob mob)) return requireMob(context.getSource());
+                    var report = NightmareDiscovery.report(mob);
+                    var source = context.getSource();
+                    source.sendSystemMessage(Component.literal("ACI Nightmare discovery: " + report.status()
+                        + "; learned overlap=" + report.shared() + ", candidates outside learned storage="
+                        + report.providerOnly() + ". No casting enabled."));
+                    report.learned().forEach(row -> source.sendSystemMessage(Component.literal(
+                        row.id() + ": NightmareUtils " + (row.inProvider() ? "candidate" : "not discovered")
+                        + "; ACI " + row.coverage().describe())));
+                    return 1;
+                })))
             .then(Commands.literal("coverage")
                 .then(Commands.argument("mob", EntityArgument.entity()).executes(context -> {
                     if (!(EntityArgument.getEntity(context, "mob") instanceof Mob mob)) return requireMob(context.getSource());
@@ -92,7 +105,7 @@ final class Diagnostics {
 
     private static String describe(ManasSkillInstance skill) {
         var modes = AciApi.supportedModes(skill);
-        if (modes.isEmpty()) return skill.getSkillId() + (AciApi.supportsToggle(skill) ? " — toggle adapter" : " — no adapter");
+        if (modes.isEmpty()) return skill.getSkillId() + (AciApi.supportsToggle(skill) ? " — toggle adapter" : AciApi.supportsTouch(skill) ? " — native touch adapter" : " — no adapter");
         var details = modes.stream().filter(mode -> mode < skill.getModes())
             .map(mode -> mode + " (" + skill.getCoolDown(mode) + " ticks cooldown)").toList();
         return skill.getSkillId() + " — native modes " + details;

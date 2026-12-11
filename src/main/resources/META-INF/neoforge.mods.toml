@@ -3,9 +3,9 @@ loaderVersion="[4,)"
 license="MIT"
 [[mods]]
 modId="tensura_aci"
-version="0.1.35-dev"
+version="0.1.102-wind-250-lab"
 displayName="Adaptive Combat Intelligence"
-description="Experimental native spell AI and optional NEF progression."
+description="Preview: verified native skill casting for compatible mobs."
 [[dependencies.tensura_aci]]
 modId="minecraft"
 type="required"
