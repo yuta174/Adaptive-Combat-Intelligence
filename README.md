@@ -1,5 +1,7 @@
 # Adaptive Combat Intelligence 0.1.35-dev (Kijin and Ogre experiment)
 
+> **Development status (2026-12-11):** The latest tested development checkpoint is `0.1.102-wind-250-lab`. It has isolated dedicated-server and two-client qualification on NeoForge 21.1.250; the connected clients did not need ACI. Full Vance SMP qualification is still open. This repository's current source remains the older `0.1.35-dev` snapshot until the newer source is synchronized. This notice is not a release or installation recommendation.
+
 ACI is a standalone NeoForge 1.21.1 addon for Tensura Reincarnated. It makes supported learned skills available to eligible mobs while their native AI retains targeting and movement. ACI remembers which attacks worked against each opponent.
 
 ## Installation
