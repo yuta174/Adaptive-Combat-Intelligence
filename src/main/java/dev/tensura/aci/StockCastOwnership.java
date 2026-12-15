@@ -51,6 +51,9 @@ final class StockCastOwnership {
         }
     }
 
+    static boolean pinnedPair() {
+        return Resolved.STOCK.utilityPinned() && Resolved.STOCK.raphaelPinned() && Resolved.STOCK.config()!=null;
+    }
     static boolean reserved(Mob actor) {
         var stock=Resolved.STOCK;
         if(!stock.utilityPinned())return false; // No change to existing fallback behavior on other manifests.

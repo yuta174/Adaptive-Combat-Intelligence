@@ -33,10 +33,15 @@ final class NativeAdapters {
         Map.entry(P+"aspectual.wind.WindProtectionMagic",new Spec(BUFF,73,false,false,"tensura:WIND_PROTECTION",0,true,false)),
         Map.entry(P+"aspectual.recovery.AntidoteMagic",new Spec(BUFF,94,false,false,null,0,false,false)));
     private static final Map<Class<?>,Optional<AciApi.Adapter>> CACHE=new HashMap<>();
-    static AciApi.Adapter get(ManasSkillInstance i){if(barrierSkill(i))return BARRIER;Class<?> c=i.getSkill().getClass(); Spec s=SPECS.get(c.getName()); if(s==null)return ProjectileSpells.adapter(i);return CACHE.computeIfAbsent(c,k->create(k,s)).orElse(null);}
+    static AciApi.Adapter get(ManasSkillInstance i){if(barrierSkill(i))return BARRIER;
+        if (SpiritPulse.matches(i)) return SpiritPulse.INPUT;
+        var art = NativeCombatArts.adapter(i);
+        if (art != null) return art;
+        Class<?> c=i.getSkill().getClass(); Spec s=SPECS.get(c.getName()); if(s==null)return ProjectileSpells.adapter(i);return CACHE.computeIfAbsent(c,k->create(k,s)).orElse(null);}
     private static final StandardCast.Profile BARRIER = new StandardCast.Profile(BUFF, 0, 72, false, true,
         (actor, skill) -> 1, (actor, skill, range) -> null,
         (actor, target, skill) -> actor == target && Combat.currentHostile(actor) != null
+            && (!VerifiedLanes.barrierCaster(actor) || VerifiedLanes.barrier(actor,skill,0))
             && !actor.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.PHYSICAL_BARRIER))
             && !actor.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.MAGIC_BARRIER)),
         target -> null);

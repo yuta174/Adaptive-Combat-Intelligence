@@ -140,6 +140,18 @@ public final class Combat {
         return storage != null && storage.getSkill(id).orElse(null)==learned;
     }
 
+    // getLastDamageSource can expire before native casting completes. Only the
+    // admitted hold may continue on the original opponent without a fresh hit.
+    static boolean wardThreat(Mob actor, LivingEntity foe, ReactiveWard ward, ManasSkillInstance skill,
+                              net.minecraft.world.damagesource.DamageSource hit) {
+        State state=STATES.get(actor);
+        if (state==null || !foe.getUUID().equals(state.opponent)) return false;
+        if (state.cast!=null)
+            return state.cast.adapter()==ward && state.cast.instance().get()==skill;
+        int age=actor.tickCount-actor.getLastHurtByMobTimestamp();
+        return hit!=null && actor.getLastHurtByMob()==foe && age>=0 && age<=40;
+    }
+
     static LivingEntity currentHostile(Mob actor) {
         var target=combatTarget(actor,boss(actor));
         return hostileTarget(actor,target)?target:null;
@@ -342,7 +354,7 @@ public final class Combat {
     private static final Map<String,Optional<net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect>>> COMBO_EFFECTS=new HashMap<>();
     private static final Set<String> BOSS_NAMESPACES=Set.of("tensura_neb","trnightmare"), BOSS_PATHS=Set.of("wither","ender_dragon","charybdis","elemental_colossus","orc_disaster","ifrit","ifrit_clone","supermassive_slime");
     private static final String ADMIN_DISABLED = "tensura_aci_admin_disabled";
-    private static class State {long next=0,nextEvolution=0,lastBuff=Long.MIN_VALUE,lastSample=Long.MIN_VALUE,nextMove=0; double previousHealth=Double.NaN,recentLoss=0; Cast cast; boolean failed; Policy.Profile profile=Policy.Profile.INSTINCTIVE; UUID opponent; final Specialization specialty=new Specialization(); final SpellDiscovery discovery=new SpellDiscovery(); final Map<String,Double> memory=new HashMap<>(); final Set<ResourceLocation> logged=new HashSet<>();}
+    private static class State {int skillCursor;long next=0,nextEvolution=0,lastBuff=Long.MIN_VALUE,lastSample=Long.MIN_VALUE,nextMove=0; double previousHealth=Double.NaN,recentLoss=0; Cast cast; boolean failed; Policy.Profile profile=Policy.Profile.INSTINCTIVE; UUID opponent; final Specialization specialty=new Specialization(); final SpellDiscovery discovery=new SpellDiscovery(); final Map<String,Double> memory=new HashMap<>(); final Set<ResourceLocation> logged=new HashSet<>();}
     private record Cast(TickingSkill held,WeakReference<ManasSkillInstance> instance,ResourceLocation id,AciApi.Adapter adapter,WeakReference<LivingEntity> target,UUID owner,WeakReference<Level> level,long started,NativeSlot slot,Coordination.Reservation reservation,ProjectileSpells.Prepared prepared,SnakeEyeChannel.Channel gaze,FlameBreathChannel.Channel breath){
         void finish(){finish(false);}
         void finish(boolean inLeaveCallback) {
@@ -445,7 +457,13 @@ public final class Combat {
         return hostileTarget(actor, target) && target == combatTarget(actor, boss(actor));
     }
 
-    private static boolean ready(Mob e,ManasSkillInstance i,AciApi.Adapter a){int m=a.mode();if(!LegacyLanes.allows(i,a)&&!VerifiedLanes.allows(e,i,a))return false;if(StrengthPress.tracked(a)&&!StrengthPress.enabled(e,i)||HeavySlashPress.tracked(a)&&!Settings.heavySlash||a.projectile()&&!ProjectileSpells.enabled(e,i) || DirectVoiceCannon.tracked(a) && !DirectVoiceCannon.pollReady(e,i) || DirectCoercion.tracked(a) && !DirectCoercion.pollReady(i) || BlackLightningPress.tracked(a) && !Settings.blackLightning || HeatWavePress.tracked(a) && !Settings.heatWave || SnakeEyeChannel.tracked(a) && !Settings.snakeEye || StickyThreadPress.tracked(a) && !Settings.stickyThread)return false;
+    private static boolean ready(Mob e,ManasSkillInstance i,AciApi.Adapter a){int m=a.mode();
+        if (BlackLightningPress.tracked(a)) {
+            if (!BlackLightningPress.enabled(e,i)) return false;
+        } else if (DirectCoercion.tracked(a)) {
+            if (!DirectCoercion.pollReady(e,i)) return false;
+        } else if (!LegacyLanes.allows(i,a) && !VerifiedLanes.allows(e,i,a) && !LearnedFamilies.allows(e,i,a) && !AddonBindings.allows(e,i,a)) return false;
+        if(StrengthPress.tracked(a)&&!StrengthPress.enabled(e,i)||HeavySlashPress.tracked(a)&&!Settings.heavySlash||a.projectile()&&!ProjectileSpells.enabled(e,i) || DirectVoiceCannon.tracked(a) && !DirectVoiceCannon.pollReady(e,i) || HeatWavePress.tracked(a) && !Settings.heatWave || SnakeEyeChannel.tracked(a) && !Settings.snakeEye || StickyThreadPress.tracked(a) && !Settings.stickyThread)return false;
         if(RaphaelBodies.selected(e)&&!RaphaelBodies.candidate(i,a))return false;
         var binding=AddonEntities.get(e);
         if(binding!=null && (!(a instanceof StandardCast.Profile) || a.projectile() || DirectVoiceCannon.tracked(a) || DirectCoercion.tracked(a) || BlackLightningPress.tracked(a) || HeatWavePress.tracked(a) || SnakeEyeChannel.tracked(a) || StickyThreadPress.tracked(a)
@@ -532,7 +550,13 @@ public final class Combat {
             if(!storage.getHeldSkills().isEmpty())return;s.next=now+Settings.interval;
             if(owns&&(!fighting||!Settings.extraSkills||bossMob)){if(ExtraToggles.reconcile(e,storage,false,false))return;}
             if(fighting&&!bossMob&&!bridged&&!NightmaresOgres.matches(e)&&Settings.extraSkills&&!needsHeal&&ExtraToggles.reconcile(e,storage,true,true)){s.next=now+40;return;}
-            if(!fighting&&!needsHeal){if(enemy!=null&&enemy.isAlive())return;if(!bossMob&&!bridged&&!addonMob(e)&&(Settings.progression||Settings.skillEvolution)&&now>=s.nextEvolution){s.nextEvolution=now+200;if(Settings.skillEvolution&&SkillEvolution.attempt(e,storage)){if(Settings.debug)LOG.log(System.Logger.Level.INFO,"ACI registered skill evolution requested for "+e.getUUID());return;}if(Settings.progression&&ModList.get().isLoaded("tensura_nef")&&Progression.attempt(e)&&Settings.debug)LOG.log(System.Logger.Level.INFO,"NEF progression requested for "+e.getUUID());}return;}
+            if(!fighting&&!needsHeal){if(enemy!=null&&enemy.isAlive())return;if(!bossMob&&!bridged&&!addonMob(e)&&(Settings.progression||Settings.skillEvolution)&&now>=s.nextEvolution){s.nextEvolution=now+200;if(Settings.skillEvolution&&SkillEvolution.attempt(e,storage)){if(Settings.debug)LOG.log(System.Logger.Level.INFO,"ACI registered skill evolution requested for "+e.getUUID());return;}
+                if (Settings.progression) {
+                    boolean changed = ModList.get().isLoaded("tensura_nef") ? Progression.attempt(e)
+                        : Settings.normalBranches && NormalBranches.attempt(e);
+                    if (changed && Settings.debug) LOG.log(System.Logger.Level.INFO,"Native progression accepted for "+e.getUUID());
+                }
+            }return;}
             if(fighting&&!Objects.equals(s.opponent,enemy.getUUID())){s.opponent=enemy.getUUID();s.memory.clear();s.lastBuff=Long.MIN_VALUE;}
             s.profile=profile(e,storage);
             double health=e.getMaxHealth()>0?e.getHealth()/e.getMaxHealth():0; if(s.lastSample!=Long.MIN_VALUE&&now>=s.lastSample&&now-s.lastSample<=100){s.recentLoss=Math.max(TacticalPolicy.healthLoss(s.previousHealth,health),s.recentLoss*.5);}else{s.recentLoss=0;}s.previousHealth=health;s.lastSample=now;
@@ -541,7 +565,13 @@ public final class Combat {
             // This exact entity opt-in authorizes one known lane. An arbitrary position
             // among hundreds of copied moves must not decide whether it can be inspected.
             var choices=RaphaelBodies.selected(e)?storage.getSkill(RaphaelBodies.LANCE).stream().toList():storage.getLearnedSkills();
-            for(ManasSkillInstance i:choices){if(++scanned>256)break;if(!LegacyLanes.couldMatch(i)&&!VerifiedLanes.couldMatch(e,i))continue;for(AciApi.Adapter a:AciApi.adapters(i)){if(i.getSkillId()==null||a==null||(bossMob&&(!fighting||!BossPolicy.roleAllowed(a.role())))||(!fighting&&a.role()!=AciApi.Role.HEAL)||!ready(e,i,a))continue;int ct=a.castTicks(e,i);if(ct<0||ct>200)continue;
+            int skip=Settings.scanAll && choices.size()>256 ? s.skillCursor % choices.size() : 0;
+            if(Settings.scanAll)s.skillCursor=choices.size()>256 && skip+256<choices.size()?skip+256:0;
+            for(ManasSkillInstance i:choices){if(skip>0){skip--;continue;}if(++scanned>256)break;
+                if (!LegacyLanes.couldMatch(i) && !VerifiedLanes.couldMatch(e,i) && !LearnedFamilies.candidate(e,i) && !AddonBindings.candidate(e,i)
+                        && !BlackLightningPress.wolfCandidate(e,i)
+                        && !DirectCoercion.elderCandidate(e,i)) continue;
+                for(AciApi.Adapter a:AciApi.adapters(i)){if(i.getSkillId()==null||a==null||(bossMob&&(!fighting||!BossPolicy.roleAllowed(a.role())))||(!fighting&&a.role()!=AciApi.Role.HEAL)||!ready(e,i,a))continue;int ct=a.castTicks(e,i);if(ct<0||ct>200)continue;
                 LivingEntity target=switch(a.role()){case HEAL -> healingTarget(e,o,i,a,board,now);case BUFF -> e;default -> enemy;};
                 if(!valid(e,target,a.role()))continue; var skill=(TensuraSkill)i.getSkill();var x=TensuraStorages.getExistenceFrom(e);
                 double mp=a.estimatedMagiculeCost(e,target,i,skill.getMagiculeCost(e,i,a.mode())),ap=skill.getAuraCost(e,i,a.mode()); if(!TacticalPolicy.affordable(mp,ap,x.getMagicule(),x.getAura()))continue; double pressure=Policy.resourcePressure(mp,ap,x.getMagicule(),x.getAura()); if(!bridged&&Settings.tacticalMovement&&fighting&&target==enemy&&(a.role()==AciApi.Role.DAMAGE||a.role()==AciApi.Role.CONTROL)&&a.eligible(e,target,i)){double range=a.range(e,i);if(Double.isFinite(range)&&range>=4&&range<=24&&e.distanceTo(enemy)>range)approachCandidate=true;} if(!checkPreserveAim(e,target,i,a))continue;
@@ -625,6 +655,16 @@ public final class Combat {
             }
             if(!Settings.enabled||s.failed||!eligibleEntity(e)||!mobile(e)||c.level.get()!=e.level()||!Objects.equals(c.owner,owner(e))||i==null||i!=c.instance.get()||i.getSkill()!=h.getSkill()||!valid(e,t,c.adapter.role())||!ready(e,i,c.adapter)||!affordable(e,t,i,c.adapter)||!aimCheck(e,t,i,c.adapter)||e.level().getGameTime()-c.started>220||(c.prepared()!=null&&!c.prepared().present(e))){stop=true;return false;}
             int cast=c.adapter.castTicks(e,i);if(cast<0||cast>200){stop=true;return false;}
+            if (c.adapter == SpiritPulse.INPUT) {
+                // Only duration zero is paid. Never continue into subsequent held ticks.
+                stop=true;
+                if (h.getDuration()==0 && h.getMode()==0 && h.getKeyNumber()==c.slot.index()
+                        && l.getGameTime()-c.started<=2 && storage.getHeldSkills().contains(h)) {
+                    var context=new FieldInput(e,t,i,c.owner);
+                    c.slot.perform(e,i,0,()->SpiritPulse.run(context,c.slot.index()));
+                }
+                return false;
+            }
             boolean channel=NightmaresSupport.channelHeal(c.adapter);
             int limit=channel?NightmaresSupport.WATERS_PULSE_LIMIT:Math.max(1,cast);
             if(h.getDuration()<limit){

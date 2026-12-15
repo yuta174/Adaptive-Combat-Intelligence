@@ -12,7 +12,7 @@ public final class NightmaresMixinPlugin implements IMixinConfigPlugin {
     public String getRefMapperConfig(){return null;}
     public boolean shouldApplyMixin(String target,String mixin){
         var list=LoadingModList.get();
-        if(mixin.endsWith(".FortunaCoatMixin")){
+        if(mixin.endsWith(".FortunaCoatMixin") || mixin.endsWith(".ExcitationMixin")){
             var fox=list==null?null:list.getModFileById("foxablazeultimate");
             if(fox==null||fox.getMods().stream().noneMatch(i->i.getModId().equals("foxablazeultimate")&&i.getVersion().toString().equals("1.0.6.6")))return false;
             try {

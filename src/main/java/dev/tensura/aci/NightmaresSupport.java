@@ -43,6 +43,8 @@ final class NightmaresSupport {
 
     static boolean channelHeal(AciApi.Adapter adapter){return adapter instanceof HealingWaters;}
 
+    static boolean makerShield(AciApi.Adapter a){return Maker.ADAPTER.contains(a);}
+    static boolean schoolAdapter(AciApi.Adapter adapter){return Wards.ADAPTER.contains(adapter);}
     static boolean matched(){return Baseline.MATCHED;}
 
     static List<AciApi.Adapter> get(ManasSkillInstance instance) {
@@ -56,7 +58,8 @@ final class NightmaresSupport {
                 case "crystal_devil_carapace" -> Crystal.ADAPTER;
                 case "sky_god_restoration" -> Sky.ADAPTER;
                 case "fire_god_pyre_ward","sky_god_gale_wall" -> Wards.ADAPTER;
-                default -> List.of();
+                default -> Settings.schoolWards && !Settings.legacyNativeAdapters
+                    && SchoolWards.isShield(instance) ? Wards.ADAPTER : List.of();
             };
         }
         return List.of();

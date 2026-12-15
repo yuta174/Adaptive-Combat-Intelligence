@@ -31,6 +31,8 @@ public final class ProjectileSpells {
     // An ACI flight cannot survive the loaded caster object that authorized it.
     // No strong world/entity reference and no rebind by a persistent UUID.
     private static final Map<Entity,WeakReference<Mob>> FLIGHT_OWNERS=new WeakHashMap<>();
+    private record FieldFlight(WeakReference<LivingEntity> target, WeakReference<ManasSkillInstance> skill) {}
+    private static final Map<Entity,FieldFlight> FIELD_FLIGHTS=new WeakHashMap<>();
     private record Spec(String projectile, double range, double priority, String preparationKey, IntSupplier batchSize) {
         Spec(String type, double range, double priority) { this(type, range, priority, null, null); }
         Spec(String type, double range, double priority, String key) { this(type, range, priority, key, null); }
@@ -356,6 +358,9 @@ public final class ProjectileSpells {
         var tag=projectile.getPersistentData();var id=instance.getSkillId();if(id==null)return;
         tag.putString(CASTER,caster.getUUID().toString());tag.putString(TARGET,c.target.getUUID().toString());tag.putString(OWNER,Objects.toString(Combat.owner(caster),""));tag.putString(NS,id.getNamespace());tag.putString(PATH,id.getPath());tag.putInt(MARK,1);
         FLIGHT_OWNERS.put(projectile,new WeakReference<>(c.caster));
+        if (VerifiedLanes.fieldWind(c.caster,instance)) {
+            FIELD_FLIGHTS.put(projectile,new FieldFlight(new WeakReference<>(c.target),new WeakReference<>(instance)));
+        }
         if(RaphaelBodies.selected(c.caster)){
             RaphaelBodies.mark(projectile,c.caster,instance,c.target);
             if(projectile.isRemoved())return;
@@ -394,6 +399,12 @@ public final class ProjectileSpells {
         Mob mob=caster(p);if(mob==null)return false;
         // Preserve native barrier collision. Do not turn a projectile into barrier bypass.
         if(!(target instanceof LivingEntity living))return target.getClass().getName().equals("io.github.manasmods.tensura.entity.magic.barrier.BarrierPart");
+        var flight=FIELD_FLIGHTS.get(p);
+        if (flight!=null) {
+            var learned=flight.skill().get();
+            if (!(living instanceof Mob foe) || flight.target().get()!=foe || learned==null
+                    || !VerifiedLanes.fieldContact(mob,foe,learned)) return false;
+        }
         if (isCommonBlade(p)) {
             if (!p.getPersistentData().getString(TARGET).equals(target.getUUID().toString())
                     || !(p instanceof WaterBladeProjectile blade) || !straight(blade)

@@ -53,5 +53,25 @@ final class AddonBindings {
             .map(Binding::adapter).toList();
     }
 
+    // Exact provider profile identity matters. Built-ins and third-party overrides
+    // cannot inherit the permission of a different profile with the same skill ID.
+    static boolean candidate(net.minecraft.world.entity.Mob mob, ManasSkillInstance i) {
+        if (!Settings.addonSkillBindings || Settings.legacyNativeAdapters || i.getSkillId()==null
+                || i.isTemporarySkill() || i.shouldRemove() || i.isToggled() || !(i.getMastery()>=0)
+                || mob.isBaby() || mob.isPassenger() || mob.isVehicle() || mob.isUsingItem()
+                || mob.isShiftKeyDown() || mob.isSleeping() || mob.isNoAi()
+                || StockCastOwnership.blocksAci(mob) || !Combat.ordinaryMovementMob(mob)
+                || adapters(i).isEmpty()) return false;
+        var binding=AddonEntities.get(mob);
+        if (binding!=null) return Settings.addonEntityBindings && Combat.owner(mob)!=null;
+        return VerifiedLanes.registeredFighter(mob,i);
+    }
+
+    static boolean allows(net.minecraft.world.entity.Mob mob, ManasSkillInstance i,AciApi.Adapter mode) {
+        if (!candidate(mob,i) || adapters(i).stream().noneMatch(a->a==mode)) return false;
+        if (mode.role()==AciApi.Role.HEAL) return mob.getHealth()<mob.getMaxHealth()*.75f;
+        return mode.role()==AciApi.Role.DAMAGE && Combat.currentHostile(mob) instanceof net.minecraft.world.entity.Mob foe
+            && VerifiedLanes.fieldOpponent(mob,foe);
+    }
     private AddonBindings() {}
 }

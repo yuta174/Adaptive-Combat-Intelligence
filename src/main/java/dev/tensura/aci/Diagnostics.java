@@ -14,6 +14,12 @@ final class Diagnostics {
             .requires(source -> source.hasPermission(2))
             .then(entitySwitch("disable", true))
             .then(entitySwitch("enable", false))
+            .then(Commands.literal("catalog").executes(context -> NativeInventory.export(context.getSource())))
+            .then(Commands.literal("evolution-paths")
+                .then(Commands.argument("mob", EntityArgument.entity()).executes(context -> {
+                    if (!(EntityArgument.getEntity(context, "mob") instanceof Mob mob)) return requireMob(context.getSource());
+                    return NativeInventory.inspectBranches(context.getSource(),mob);
+                })))
             .then(Commands.literal("stats").executes(context -> {
                 var source = context.getSource();
                 source.sendSystemMessage(Component.literal(Combat.stats(source.getLevel()).report()));

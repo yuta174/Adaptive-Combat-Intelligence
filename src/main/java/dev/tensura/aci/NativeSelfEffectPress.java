@@ -26,6 +26,39 @@ public final class NativeSelfEffectPress {
         ()->TensuraMobEffects.getReference(TensuraMobEffects.HAKI_COAT),()->Settings.fortunaCoat);
     private static final StandardCast.Profile PROFILE=new StandardCast.Profile(AciApi.Role.BUFF,FORTUNA.mode(),67,false,true,
         (m,s)->1,(m,s,r)->null,(m,t,s)->m==t&&eligible(FORTUNA,m,Combat.currentHostile(m),s),t->null,true);
+    /** Applied only by the version- and digest-pinned optional mixin. */
+    public interface ExcitationHook {}
+    private static final ResourceLocation EXCITATION_EFFECT = ResourceLocation.parse("foxablazeultimate:velgrynd_excitation");
+    private static final Mode VELGRYND = new Mode(ResourceLocation.parse("foxablazeultimate:velgrynd"),
+        "com.foxablazeultimate.ability.skill.velgrynd.VelgryndSkill",1,"velgrynd.excitation",4,
+        () -> net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.getHolder(EXCITATION_EFFECT).orElse(null),
+        () -> Settings.foxExcitation);
+    // The native press charges before constructing the effect. Validate the public
+    // config first, lazily and only on a matching Fox install. Never alter its values.
+    private record ExcitationConfig(java.lang.reflect.Method settings, java.lang.reflect.Field seconds,
+                                    java.lang.reflect.Field cooldown) {
+        static final ExcitationConfig ACCESS = bind();
+        private static ExcitationConfig bind() {
+            try {
+                var type = Class.forName("com.foxablazeultimate.config.VelgryndConfig",false,
+                    NativeSelfEffectPress.class.getClassLoader());
+                var getter = type.getMethod("settings");
+                var values = getter.getReturnType();
+                return new ExcitationConfig(getter,values.getField("excitationDurationSeconds"),
+                    values.getField("excitationCooldown"));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) { return null; }
+        }
+        static boolean supported() {
+            if (ACCESS == null) return false;
+            try {
+                var config = ACCESS.settings.invoke(null);
+                int duration = ACCESS.seconds.getInt(config);
+                return duration > 0 && duration <= 300 && ACCESS.cooldown.getInt(config) > 0;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) { return false; }
+        }
+    }
+    private static final StandardCast.Profile EXCITATION = new StandardCast.Profile(AciApi.Role.BUFF,1,68,false,false,
+        (m,s)->1,(m,s,r)->null,(m,t,s)->m==t && eligible(VELGRYND,m,Combat.currentHostile(m),s),t->null,true);
     private static final ThreadLocal<Scope> ACTIVE=new ThreadLocal<>();
     private static final class Scope{
         final Mode mode; final Mob actor; final LivingEntity enemy; final ManasSkillInstance skill; final int key;
@@ -59,8 +92,14 @@ public final class NativeSelfEffectPress {
             }catch(java.io.IOException|java.security.GeneralSecurityException|RuntimeException e){return false;}
         }
     }
-    static AciApi.Adapter adapter(ManasSkillInstance s){return FORTUNA.id().equals(s.getSkillId())&&Stack.READY&&exact(FORTUNA,s)?PROFILE:null;}
-    static boolean tracked(AciApi.Adapter p){return p==PROFILE;}
+    static AciApi.Adapter adapter(ManasSkillInstance s){
+        if (FORTUNA.id().equals(s.getSkillId())) return Stack.READY && exact(FORTUNA,s) ? PROFILE : null;
+        return Settings.foxExcitation && VELGRYND.id().equals(s.getSkillId()) && Stack.READY
+            && s.getSkill() instanceof ExcitationHook && exact(VELGRYND,s)
+            && VELGRYND.effect().get()!=null ? EXCITATION : null;
+    }
+    static boolean excitationAdapter(AciApi.Adapter p){return p==EXCITATION;}
+    static boolean tracked(AciApi.Adapter p){return p==PROFILE || p==EXCITATION;}
     static boolean exact(Mode m,ManasSkillInstance s){
         return s!=null&&m.id().equals(s.getSkillId())&&s.getSkill() instanceof Skill skill
             &&skill.getClass().getName().equals(m.type())&&s.getModes()==m.modeCount()
@@ -69,8 +108,12 @@ public final class NativeSelfEffectPress {
     private static double cost(Mode mode,Mob a,ManasSkillInstance s){return ((TensuraSkill)s.getSkill()).getMagiculeCost(a,s,mode.mode());}
     private static double mp(LivingEntity a){return TensuraStorages.getExistenceFrom(a).getMagicule();}
     private static boolean valid(Mode mode,Mob a,LivingEntity foe,ManasSkillInstance s){
-        if(!Settings.enabled||!(mode.enabled().getAsBoolean()||VerifiedLanes.fortuna(a,s,mode.mode()))||!Stack.READY||!exact(mode,s)
-            ||a.getClass()!=LizardmanEntity.class&&a.getClass()!=Zombie.class||!Combat.ordinaryMovementMob(a)||a.isPassenger()
+        if (!Settings.enabled || !Stack.READY || !exact(mode,s)) return false;
+        if (mode == VELGRYND) {
+            if (!VerifiedLanes.excitation(a,s) || !ExcitationConfig.supported()) return false;
+        } else if (!(mode.enabled().getAsBoolean() || VerifiedLanes.fortuna(a,s,mode.mode()))
+                || (a.getClass()!=LizardmanEntity.class && a.getClass()!=Zombie.class && !VerifiedLanes.frontlineCoat(a,s))) return false;
+        if(!Combat.ordinaryMovementMob(a)||a.isPassenger()
             ||a.getPersistentData().getBoolean("ego_body")||StockCastOwnership.blocksAci(a)||foe==null||!(foe instanceof Mob)
             ||!Combat.stillTargets(a,foe)||a.distanceToSqr(foe)>144||!NativeOwnership.singleOwnerLane(a,foe,Combat.owner(a))
             ||!(a.level() instanceof ServerLevel w)||!w.getServer().isSameThread()||w.getEntity(a.getUUID())!=a
@@ -82,8 +125,9 @@ public final class NativeSelfEffectPress {
         return valid(mode,a,foe,s)&&!a.hasEffect(mode.effect().get())&&mp(a)>=cost(mode,a,s);
     }
     static boolean press(Mob a,LivingEntity foe,ManasSkillInstance s,int key,BooleanSupplier original){
-        if(ACTIVE.get()!=null||!eligible(FORTUNA,a,foe,s)||!Combat.authorizesSelfEffectPress(a,foe,s,key,FORTUNA.mode()))return false;
-        var c=new Scope(FORTUNA,a,foe,s,key);ACTIVE.set(c);
+        var mode = VELGRYND.id().equals(s.getSkillId()) ? VELGRYND : FORTUNA;
+        if(ACTIVE.get()!=null||!eligible(mode,a,foe,s)||!Combat.authorizesSelfEffectPress(a,foe,s,key,mode.mode()))return false;
+        var c=new Scope(mode,a,foe,s,key);ACTIVE.set(c);
         try{boolean dispatched=original.getAsBoolean();return dispatched&&c.installed;}
         finally{ACTIVE.remove();}
     }
@@ -120,7 +164,7 @@ public final class NativeSelfEffectPress {
     public static boolean install(LivingEntity a,MobEffectInstance effect,BooleanSupplier original){
         var c=scope(a);if(c==null)return original.getAsBoolean();
         if(!c.paid||c.triedInstall||!authority(c)||a.hasEffect(c.mode.effect().get())||!effect.is(c.mode.effect().get())
-            ||effect.getDuration()<1||effect.getDuration()>3600||effect.getAmplifier()!=0)return false;
+            ||effect.getDuration()<1||effect.getDuration()>(c.mode==VELGRYND ? 6000 : 3600)||effect.getAmplifier()!=0)return false;
         c.triedInstall=true;c.pending=effect;
         try{
             boolean installed=original.getAsBoolean();

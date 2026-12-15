@@ -5,6 +5,8 @@ import io.github.manasmods.manascore.skill.api.SkillAPI;
 import io.github.manasmods.tensura.ability.skill.extra.BlackLightningSkill;
 import io.github.manasmods.tensura.entity.magic.lightning.BlackLightningBolt;
 import io.github.manasmods.tensura.entity.magic.lightning.TensuraLightningBolt;
+import io.github.manasmods.tensura.entity.monster.DirewolfEntity;
+import io.github.manasmods.tensura.entity.variant.DirewolfVariant;
 import io.github.manasmods.tensura.storage.TensuraStorages;
 import io.github.manasmods.tensura.util.ObjectSelectionHelper;
 import java.util.*;
@@ -49,6 +51,24 @@ public final class BlackLightningPress {
     }
     static AciApi.Adapter adapter(ManasSkillInstance skill){return exact(skill)?ADAPTER:null;}
     static boolean tracked(AciApi.Adapter a){return a==ADAPTER;}
+    // Discovery scans learned instances again after insertion. Never grant a variant's skill.
+    static boolean wolfCandidate(Mob actor, ManasSkillInstance skill) {
+        return Settings.tempestStarLightning && ID.equals(skill.getSkillId())
+            && actor.getClass() == DirewolfEntity.class && wildStar((DirewolfEntity) actor);
+    }
+
+    private static boolean wildStar(DirewolfEntity wolf) {
+        return wolf.isStar() && wolf.getVariant() == DirewolfVariant.TEMPEST_STAR_WOLF
+            && !wolf.isBaby() && !wolf.isVehicle() && !wolf.isPassenger()
+            && Combat.owner(wolf) == null;
+    }
+
+    static boolean enabled(Mob actor, ManasSkillInstance skill) {
+        if (Settings.tempestStarLightning && actor instanceof DirewolfEntity)
+            return wolfCandidate(actor, skill);
+        return Settings.legacyNativeAdapters && Settings.blackLightning;
+    }
+
     private static boolean exact(ManasSkillInstance skill){
         return NativeOwnership.matched()&&ScopedFields.baseVersion()&&ID.equals(skill.getSkillId())
             &&skill.getSkill().getClass()==BlackLightningSkill.class&&skill.getModes()==5;
@@ -68,20 +88,23 @@ public final class BlackLightningPress {
     private static boolean dry(ServerLevel level,BlockPos pos){return level.hasChunkAt(pos)&&level.getFluidState(pos).isEmpty();}
     private static boolean authority(ServerLevel level,Combat.FieldInput input){
         var actor=input.actor();var target=input.target();var skill=input.skill();
-        if(!level.getServer().isSameThread()||!Settings.blackLightning||!exact(skill)||actor.level()!=level||target.level()!=level
+        if(!level.getServer().isSameThread()||!enabled(actor,skill)||!exact(skill)||actor.level()!=level||target.level()!=level
             ||level.getEntity(actor.getUUID())!=actor||level.getEntity(target.getUUID())!=target
             ||!Objects.equals(input.owner(),Combat.owner(actor))||!Combat.ordinaryMovementMob(actor)
             ||!Combat.eligibleBaseDelayedAttack(actor,target)||!skill.canInteractSkill(actor)||skill.shouldRemove()
             ||actor.isShiftKeyDown()||actor.isPassenger()||actor.isInWaterOrBubble()||target.isInWaterOrBubble()
             ||!dry(level,target.blockPosition())
             ||NightmaresOgres.matches(actor)&&!NightmaresOgres.ownsSkillLane(ID))return false;
+        // Also checked on marked bolt ticks and at impact. Never switch recipients.
+        if (Settings.tempestStarLightning && actor instanceof DirewolfEntity
+                && (!(target instanceof Mob) || !Combat.stillTargets(actor,target))) return false;
         // A disconnected/dead owner is not equivalent to an unowned mob.
         if(input.owner()!=null&&!(level.getEntity(input.owner()) instanceof LivingEntity owner&&owner.isAlive()&&!owner.isRemoved()))return false;
         var s=SkillAPI.getSkillsFrom(actor);
         return s!=null&&s.getSkill(ID).orElse(null)==skill&&NativeOwnership.singleOwnerLane(input);
     }
     private static boolean eligible(Mob actor,LivingEntity target,ManasSkillInstance skill){
-        return Settings.blackLightning&&target!=null&&actor.level() instanceof ServerLevel level
+        return target!=null&&actor.level() instanceof ServerLevel level
             &&authority(level,new Combat.FieldInput(actor,target,skill,Combat.owner(actor)))
             &&actor.distanceToSqr(target)<=RANGE*RANGE&&tuning(actor,skill)!=null;
     }
