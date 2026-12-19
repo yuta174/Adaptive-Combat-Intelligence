@@ -93,6 +93,15 @@ public final class TouchContact {
         if(CORROSION_ID.equals(skill.getSkillId())&&skill.getSkill().getClass()==CorrosionSkill.class)return Lane.CORROSION;
         return null;
     }
+    // Both stock entity classes apply their own venom/control inside doHurtTarget.
+    // Do not borrow a second slot; naturally equipped/toggled callbacks still run normally.
+    static boolean stockVenom(Mob a,ManasSkillInstance i){
+        return i!=null&&a!=null&&POISON_ID.equals(i.getSkillId())&&i.getSkill().getClass()==PoisonSkill.class
+            &&(a.getClass()==io.github.manasmods.tensura.entity.monster.ArmyWaspEntity.class
+             ||a.getClass()==io.github.manasmods.tensura.entity.monster.PhantasporeEntity.class)
+            &&NativeOwnership.matched()&&OfflinePackProjectileProfile.matches()
+            &&SkillAPI.getSkillsFrom(a)!=null&&SkillAPI.getSkillsFrom(a).getSkill(POISON_ID).orElse(null)==i;
+    }
     static boolean exact(ManasSkillInstance skill){return lane(skill)!=null;}
     private static Config tuning(Lane lane){
         if(lane==Lane.POISON||lane==Lane.FATAL){
@@ -142,7 +151,7 @@ public final class TouchContact {
         var active=ACTIVE.get();
         if(active!=null)return active.caster==actor?true:original.getAsBoolean();
         if(!Settings.enabled||!Settings.touchSkills||!(actor instanceof Mob caster)||!(actor.level() instanceof ServerLevel world)
-                ||!world.getServer().isSameThread()||!exact(skill)||skill.isToggled()||nativelyEquipped(caster,skill)
+                ||!world.getServer().isSameThread()||!exact(skill)||stockVenom(caster,skill)||OrcStockCorrosion.owns(caster,victim,skill)||skill.isToggled()||nativelyEquipped(caster,skill)
                 ||!realContact(caster,victim,source,amount)||!targetAllowed(caster,victim)||!authorizedSkill(caster,skill))
             return original.getAsBoolean();
         var lane=lane(skill);

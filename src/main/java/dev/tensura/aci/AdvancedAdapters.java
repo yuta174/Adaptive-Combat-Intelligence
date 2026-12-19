@@ -27,6 +27,7 @@ final class AdvancedAdapters {
     private static final Map<Class<?>,List<AciApi.Adapter>> CACHE=new HashMap<>();
     static List<AciApi.Adapter> get(ManasSkillInstance i) {
         if (GuardianWall.matches(i)) return List.of(GuardianWall.INPUT);
+        if (ChefSelfHeal.invigorate(i)) return List.of(ChefSelfHeal.INVIGORATE);
         if (ChefSelfHeal.matches(i)) return List.of(ChefSelfHeal.INPUT);
         if (transformation(i)) return List.of(TRANSFORM);
         var uniqueBuff = uniqueBuff(i);

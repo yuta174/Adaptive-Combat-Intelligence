@@ -63,7 +63,7 @@ public abstract class NightmaresSteelFieldMixin {
     private static boolean aci$hit(LivingEntity target,DamageSource source,float damage,Operation<Boolean> call,
                                    @Share("aci$field") LocalRef<NightmaresQueuedFields.Commit> current){
         var c=current.get();
-        return c==null?call.call(target,source,damage):c.damage(target,source,()->call.call(target,source,damage));
+        return c==null?call.call(target,source,damage):c.damage(target,source,damage,()->call.call(target,source,damage));
     }
     @WrapOperation(method="tickFields",at=@At(value="INVOKE",target="Lnet/minecraft/world/entity/LivingEntity;addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z"))
     private static boolean aci$status(LivingEntity target,MobEffectInstance status,Entity caster,Operation<Boolean> call,

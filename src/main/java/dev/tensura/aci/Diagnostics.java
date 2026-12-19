@@ -74,7 +74,7 @@ final class Diagnostics {
                     source.sendSystemMessage(Component.literal("ACI coverage: " + Combat.status(mob)
                         + ". Adapter availability is not permission to cast; config and native requirements still apply."));
                     learned.stream().limit(64).forEach(skill -> source.sendSystemMessage(Component.literal(
-                        skill.getSkillId() + ": " + AbilityCoverage.of(skill).describe())));
+                        skill.getSkillId() + ": " + NativePassiveView.describe(mob,skill))));
                     if (learned.size() > 64) source.sendSystemMessage(Component.literal("Showing 64 of " + learned.size() + " learned skills."));
                     return 1;
                 })))

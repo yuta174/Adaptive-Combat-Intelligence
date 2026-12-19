@@ -20,6 +20,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.ElderGuardian;
+import io.github.manasmods.tensura.entity.monster.DirewolfEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -68,7 +69,14 @@ public final class DirectCoercion {
             && !actor.isVehicle() && !actor.isPassenger() && Combat.owner(actor) == null;
     }
 
+    // Direwolf stock combat performs this same learned skill as a native roar,
+    // including Weakness and Fear. Do not take its second, Manas-input path.
+    static boolean stockOwns(Mob actor, ManasSkillInstance skill) {
+        return actor instanceof DirewolfEntity && ID.equals(skill.getSkillId());
+    }
+
     private static boolean allowed(Mob actor, LivingEntity target, ManasSkillInstance skill) {
+        if(stockOwns(actor,skill))return false;
         if (Settings.elderGuardianCoercion && actor instanceof ElderGuardian)
             return elderCandidate(actor,skill) && target instanceof Mob && actor.getTarget() == target
                 && NativeOwnership.matched() && NativeOwnership.singleOwnerLane(actor,target,null);
@@ -76,7 +84,7 @@ public final class DirectCoercion {
     }
 
     static boolean pollReady(Mob actor, ManasSkillInstance skill) {
-        return (elderCandidate(actor,skill) || (Settings.legacyNativeAdapters && Settings.directSkills))
+        return !stockOwns(actor,skill) && (elderCandidate(actor,skill) || (Settings.legacyNativeAdapters && Settings.directSkills))
             && exact(skill) && config()!=null && scale(skill)>0;
     }
     private static Holder<MobEffect> fear(){return TensuraMobEffects.getReference(TensuraMobEffects.FEAR);}

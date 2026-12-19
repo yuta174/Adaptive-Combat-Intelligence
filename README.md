@@ -1,3 +1,5 @@
+> **Unverified branch:** See [ACI source draft v181](DRAFT-v181.md) for scope and verification status. This is not a release.
+
 # Adaptive Combat Intelligence
 
 ## Development branch 0.1.129

@@ -11,6 +11,9 @@ import io.github.manasmods.tensura.registry.effect.TensuraMobEffects;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ProjectileWeaponItem;
 import java.util.function.Predicate;
+import io.github.manasmods.tensura.ability.battlewill.melee.AuraSwordArt;
+import io.github.manasmods.tensura.ability.battlewill.melee.OgreSwordGuillotineArt;
+import net.minecraft.tags.ItemTags;
 
 /** Only self inputs. The hostile mob triggers the decision and never receives the input. */
 final class NativeCombatArts {
@@ -26,6 +29,33 @@ final class NativeCombatArts {
     // Both skills use the same effect. Another press could remove an existing coat.
     private static final StandardCast.Profile COAT = self(1, 68, true, true,
         a -> !a.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.HAKI_COAT)));
+
+    // Timed press only. Either native press can strip an existing effect.
+    private static final StandardCast.Profile SWORD = new StandardCast.Profile(
+        AciApi.Role.BUFF, 0, 67, false, true, (a,i) -> 1, (a,i,r) -> null,
+        (a,t,i) -> a == t && swordReady(a,i), t -> null, true);
+
+    static boolean swordReady(Mob a, ManasSkillInstance i) {
+        if (adapter(i) != SWORD || i.isSubInstance() || i.shouldRemove() || i.isToggled()
+            || i.isTemporarySkill() || !(i.getMastery() >= 0) || i.isMastered(a)
+            || !VerifiedLanes.swordFighter(a,i) || a.isUsingItem() || a.isSleeping()
+            || !a.getMainHandItem().is(ItemTags.SWORDS) || !a.getOffhandItem().isEmpty()
+            || a.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.AURA_SWORD))
+            || a.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.OGRE_GUILLOTINE))
+            || !(Combat.currentHostile(a) instanceof Mob foe) || foe.getTarget() != a
+            || a.getTarget() != foe || foe.isBaby() || foe.isVehicle() || foe.isPassenger()
+            || !NativeOwnership.confirmedUnowned(a) || !NativeOwnership.confirmedUnowned(foe)
+            || !NativeOwnership.singleOwnerLane(a,foe,null) || a.distanceToSqr(foe) > 16
+            || !a.hasLineOfSight(foe) || StockCastOwnership.blocksAci(a)) return false;
+        if (!Combat.eligibleBaseDelayedAttack(a,foe) || NativeOrigins.changing(a)
+            || SerpentLance.summoned(a) || SerpentLance.summoned(foe)
+            || a.level().getNearestPlayer(a,48) != null) return false;
+        var storage = io.github.manasmods.manascore.skill.api.SkillAPI.getSkillsFrom(a);
+        if (storage == null || storage.getSkill(i.getSkillId()).orElse(null) != i) return false;
+        var art = (TensuraSkill)i.getSkill();
+        double price = art.getAuraCost(a,i,0);
+        return Double.isFinite(price) && price > 0 && art.getMagiculeCost(a,i,0) == 0;
+    }
 
     private static StandardCast.Profile self(int mode, int priority, boolean press, boolean melee,
                                              Predicate<Mob> missing) {
@@ -50,6 +80,10 @@ final class NativeCombatArts {
             case "tensura:reinforced_barrier" -> skill.getClass() == ReinforcedBarrierMagic.class
                 && i.getModes() == 3 && "reinforced_barrier.combined".equals(
                     ((ReinforcedBarrierMagic)skill).getModeId(i,0)) ? COMBINED : null;
+            case "tensura:aura_sword" -> Settings.scopedSwordArts && !Settings.legacyNativeAdapters
+                && i.getModes()==1 && skill.getClass()==AuraSwordArt.class ? SWORD : null;
+            case "tensura:ogre_sword_guillotine" -> Settings.scopedSwordArts && !Settings.legacyNativeAdapters
+                && i.getModes()==1 && skill.getClass()==OgreSwordGuillotineArt.class ? SWORD : null;
             case "tensura:diamond_path" -> skill.getClass() == DiamondPathArt.class
                 && i.getModes() == 1 ? DIAMOND : null;
             case "tensura:magic_aura" -> skill.getClass() == MagicAuraSkill.class

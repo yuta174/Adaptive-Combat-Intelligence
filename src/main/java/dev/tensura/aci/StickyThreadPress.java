@@ -3,6 +3,7 @@ package dev.tensura.aci;
 import io.github.manasmods.manascore.skill.api.ManasSkillInstance;
 import io.github.manasmods.manascore.skill.api.SkillAPI;
 import io.github.manasmods.tensura.ability.skill.extra.StickySteelThreadSkill;
+import io.github.manasmods.tensura.entity.monster.BlackSpiderEntity;
 import io.github.manasmods.tensura.entity.projectile.WebBulletProjectile;
 import io.github.manasmods.tensura.item.weapon.ranged.WebCartridgeItem;
 import io.github.manasmods.tensura.registry.effect.TensuraMobEffects;
@@ -61,6 +62,13 @@ public final class StickyThreadPress {
             this.shot=shot;this.target=target;this.source=source;this.instance=instance;
         }
     }
+    // The pinned adult Black Spider already launches a web/silence spit
+    // through its stock fight AI over the entire ACI Sticky Thread range.
+    // Juveniles, other casters, and native spit/player inputs are untouched.
+    static boolean stockOwns(Mob actor,ManasSkillInstance skill){
+        return actor.getClass()==BlackSpiderEntity.class&&!((BlackSpiderEntity)actor).isBaby()
+            &&ID.equals(skill.getSkillId());
+    }
     static boolean tracked(AciApi.Adapter a){return a==ADAPTER;}
     static AciApi.Adapter adapter(ManasSkillInstance s){return exact(s)?ADAPTER:null;}
     private static boolean exact(ManasSkillInstance s){
@@ -87,7 +95,7 @@ public final class StickyThreadPress {
     private static boolean sized(LivingEntity t){return t.getBbHeight()<=3||t.getBbWidth()<=3;}
     private static boolean authority(ServerLevel level,Combat.FieldInput i){
         var a=i.actor();var t=i.target();var s=i.skill();
-        if(!level.getServer().isSameThread()||!Settings.stickyThread||!exact(s)||a.level()!=level||t.level()!=level
+        if(!level.getServer().isSameThread()||!Settings.stickyThread||stockOwns(a,s)||!exact(s)||a.level()!=level||t.level()!=level
             ||level.getEntity(a.getUUID())!=a||level.getEntity(t.getUUID())!=t||!Objects.equals(i.owner(),Combat.owner(a))
             ||!Combat.ordinaryMovementMob(a)||!Combat.eligibleBaseDelayedAttack(a,t)||!Combat.stillTargets(a,t)
             ||s.shouldRemove()||!s.canInteractSkill(a)||a.isShiftKeyDown()||a.isPassenger()||!sized(t)

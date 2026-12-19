@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="MIT"
 [[mods]]
 modId="tensura_aci"
-version="0.1.129-native-progression-preview"
+version="0.1.253-scoped-school-shots-lab"
 displayName="Adaptive Combat Intelligence"
 description="Experimental NPC skill execution and native evolution."
 [[dependencies.tensura_aci]]

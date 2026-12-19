@@ -25,9 +25,13 @@ final class ExtraToggles {
     }
     static boolean owns(Mob mob){var data=mob.getPersistentData();for(String path:IDS)if(data.getInt(OWNED+"_"+path)==1)return true;return false;}
     private static boolean change(Mob mob,SkillStorage storage,ManasSkillInstance i,boolean desired){
+        return change(mob,storage,i,desired,()->true);
+    }
+    static boolean change(Mob mob,SkillStorage storage,ManasSkillInstance i,boolean desired,java.util.function.BooleanSupplier commit){
         if(i.isToggled()==desired||!i.canBeToggled(mob)||!i.canInteractSkill(mob))return false;
         var request=Changeable.of(i);if(SkillEvents.TOGGLE_SKILL.invoker().toggleSkill(request,mob).isFalse()||request.get()!=i)return false;
         if(i.isToggled()==desired||!i.canBeToggled(mob)||!i.canInteractSkill(mob))return false;
+        if(!commit.getAsBoolean())return false;
         i.setToggled(desired);if(desired)i.onToggleOn(mob);else i.onToggleOff(mob);storage.checkAndMarkDirty(i);
         if(Settings.debug)System.getLogger("TensuraACI").log(System.Logger.Level.INFO,"ACI native toggle: "+i.getSkillId()+" active="+desired);return true;
     }

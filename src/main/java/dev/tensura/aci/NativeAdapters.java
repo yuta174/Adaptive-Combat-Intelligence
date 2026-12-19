@@ -4,6 +4,9 @@ import io.github.manasmods.tensura.util.ObjectSelectionHelper;
 import io.github.manasmods.tensura.ability.magic.aspectual.barrier.BarrierMagic;
 import io.github.manasmods.tensura.ability.magic.aspectual.barrier.MagicBarrierMagic;
 import io.github.manasmods.tensura.registry.effect.TensuraMobEffects;
+import io.github.manasmods.tensura.entity.monster.GreaterDaemonEntity;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.*;
 import java.lang.reflect.Field;
 import java.util.*;
@@ -45,6 +48,19 @@ final class NativeAdapters {
             && !actor.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.PHYSICAL_BARRIER))
             && !actor.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.MAGIC_BARRIER)),
         target -> null);
+
+    private static final ResourceLocation GREATER_DAEMON=ResourceLocation.parse("tensura:greater_daemon");
+    private static final ResourceLocation MAGIC_BARRIER=ResourceLocation.parse("tensura:magic_barrier");
+
+    // The exact stock Greater Daemon owns this pair even before it is wounded:
+    // its later charge can overwrite the generic barrier and add its native heal.
+    // No other Greater Daemon skill or another actor's barriers are vetoed.
+    static boolean stockOwnsMagicBarrier(Mob actor,ManasSkillInstance skill){
+        return actor.getClass()==GreaterDaemonEntity.class&&MAGIC_BARRIER.equals(skill.getSkillId())
+            &&skill.getSkill().getClass()==MagicBarrierMagic.class&&skill.getModes()==1
+            &&GREATER_DAEMON.equals(BuiltInRegistries.ENTITY_TYPE.getKey(actor.getType()))
+            &&VerifiedLanes.pinnedCore();
+    }
 
     static boolean barrierSkill(ManasSkillInstance skill) {
         if (skill.getSkillId() == null) return false;

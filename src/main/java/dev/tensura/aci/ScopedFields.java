@@ -7,6 +7,12 @@ import io.github.manasmods.tensura.ability.magic.spiritual.fire.HellfireMagic;
 import dev.tensura.aci.mixin.HellfireConfigAccessor;
 import io.github.manasmods.tensura.entity.magic.field.Hellfire;
 import io.github.manasmods.tensura.ability.magic.spiritual.necromancy.CurseBindMagic;
+import io.github.manasmods.tensura.ability.magic.spiritual.darkness.ShadowBindMagic;
+import io.github.manasmods.tensura.ability.magic.spiritual.SpiritualMagic;
+import io.github.manasmods.tensura.ability.SkillUtils;
+import io.github.manasmods.tensura.registry.skill.ResistanceSkills;
+import io.github.manasmods.tensura.entity.magic.field.ShadowBindHands;
+import io.github.manasmods.tensura.registry.attribute.TensuraAttributes;
 import io.github.manasmods.tensura.entity.magic.field.AreaField;
 import io.github.manasmods.tensura.entity.magic.field.CurseBindHands;
 import io.github.manasmods.tensura.storage.TensuraStorages;
@@ -29,6 +35,7 @@ import net.minecraft.world.phys.Vec3;
 /** Safe subset of stationary native fields: one committed recipient, never a world scan. */
 public final class ScopedFields {
     static final ResourceLocation CURSE_BIND = ResourceLocation.parse("tensura:curse_bind");
+    static final ResourceLocation SHADOW_BIND=ResourceLocation.parse("tensura:shadow_bind");
     static final ResourceLocation HELLFIRE = ResourceLocation.parse("tensura:hellfire");
     private static final String MARK = "tensura_aci_scoped_field_v1";
     private static final Map<AreaField,Commit> TRACKED = new WeakHashMap<>();
@@ -43,7 +50,8 @@ public final class ScopedFields {
         return new StandardCast.Profile(role,0,priority,false,false,distance,
             (caster,instance,range)->nativeTarget(caster,range),
             (caster,victim,instance)->allowed(id,caster,victim,distance.get(caster,instance))
-                &&vacant(CASTERS.get(caster))&&vacant(TARGETS.get(victim))&&target.allowed(caster,victim,instance),
+                &&vacant(CASTERS.get(caster))&&vacant(TARGETS.get(victim))&&target.allowed(caster,victim,instance)
+                &&(!(Settings.fieldZones&&!Settings.legacyNativeAdapters)||candidate(caster,instance)),
             ignored->null);
     }
     private static final Binding CURSE=new Binding(CURSE_BIND,CurseBindMagic.class,CurseBindHands.class,
@@ -55,7 +63,10 @@ public final class ScopedFields {
     private static final Binding FIRE=new Binding(HELLFIRE,HellfireMagic.class,Hellfire.class,
         profile(HELLFIRE,AciApi.Role.DAMAGE,69,ScopedFields::fireRange,(caster,target,skill)->!target.fireImmune()),
         ScopedFields::fireShape);
-    private static final Map<ResourceLocation,Binding> BINDINGS=Map.of(CURSE_BIND,CURSE,HELLFIRE,FIRE);
+    private static final Binding SHADOW=new Binding(SHADOW_BIND,ShadowBindMagic.class,ShadowBindHands.class,
+        profile(SHADOW_BIND,AciApi.Role.CONTROL,68,(caster,skill)->shadowRange(),ScopedFields::shadowTarget),
+        ScopedFields::shadowShape);
+    private static final Map<ResourceLocation,Binding> BINDINGS=Map.of(CURSE_BIND,CURSE,HELLFIRE,FIRE,SHADOW_BIND,SHADOW);
 
     private static final Binding GRAVITY=new Binding(GravitySelf.ID,
         io.github.manasmods.tensura.ability.skill.common.GravityFieldSkill.class,
@@ -100,10 +111,65 @@ public final class ScopedFields {
     }
     static AciApi.Adapter adapter(ManasSkillInstance skill){
         var binding=binding(skill);
-        return binding==null?null:binding.profile;
+        return binding==null||binding==SHADOW&&!Settings.fieldZones?null:binding.profile;
     }
-    static boolean tracked(AciApi.Adapter adapter){return adapter==CURSE.profile||adapter==FIRE.profile;}
-    static boolean exclusive(ResourceLocation id){return BINDINGS.containsKey(id);}
+    static boolean tracked(AciApi.Adapter adapter){return adapter==CURSE.profile||adapter==FIRE.profile||adapter==SHADOW.profile;}
+    static boolean exclusive(ResourceLocation id){return BINDINGS.containsKey(id)&&(!SHADOW_BIND.equals(id)||Settings.fieldZones);}
+
+    static boolean candidate(Mob actor,ManasSkillInstance skill){
+        if(!Settings.fieldZones||Settings.legacyNativeAdapters||skill.getModes()!=1||binding(skill)==null
+                ||!VerifiedLanes.zoneFighter(actor,skill)||!(skill.getSkill() instanceof SpiritualMagic spiritual))return false;
+        var spirit=TensuraStorages.getSpiritFrom(actor);
+        var level=spirit==null?null:spirit.getSpiritLevel(spiritual.getElemental());
+        return level!=null&&level.compareTo(spiritual.getLevel())>=0;
+    }
+
+    private static final class ShadowAccess {
+        static final java.lang.reflect.Method IN_SHADOW=resolve();
+        private static java.lang.reflect.Method resolve(){
+            try {
+                var method=ShadowBindMagic.class.getDeclaredMethod("inShadow",LivingEntity.class);
+                return method.trySetAccessible()?method:null;
+            }catch(ReflectiveOperationException|RuntimeException|LinkageError unavailable){return null;}
+        }
+    }
+
+    static boolean shadowBounds(double range,int duration,float damage,float scale,int level,int resisted){
+        return bounded(range,24)&&duration>10&&duration<=300&&Float.isFinite(damage)
+            &&damage>=0&&damage<=150&&Float.isFinite(scale)&&scale>=0&&scale<=.02f
+            &&level>=0&&level<=10&&resisted>=0&&resisted<=level;
+    }
+    private static double shadowRange(){
+        var cfg=ShadowBindMagic.CONFIG;
+        return cfg!=null&&shadowBounds(cfg.range,cfg.bindDuration,cfg.bindDamage,cfg.bindDamageMastered,cfg.bindLevel,cfg.bindLevelResisted)
+            &&cfg.cooldown>0&&cfg.cooldownMastered>0&&Double.isFinite(cfg.magiculeCost)&&cfg.magiculeCost>0?cfg.range:0;
+    }
+    private static float shadowDamage(Mob actor,LivingEntity target,ManasSkillInstance skill){
+        var c=ShadowBindMagic.CONFIG;
+        return c.bindDamage+(skill.isMastered(actor)?(float)target.getAttributeValue(TensuraAttributes.MAX_SPIRITUAL_HEALTH)*c.bindDamageMastered:0);
+    }
+    private static boolean shadowTarget(Mob actor,LivingEntity target,ManasSkillInstance skill){
+        if(!Settings.fieldZones||Settings.legacyNativeAdapters||!target.onGround()
+            ||target.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.MOVEMENT_INTERFERENCE))
+            ||SkillUtils.isSkillToggled(target,ResistanceSkills.DARKNESS_ATTACK_NULLIFICATION.get()))return false;
+        var amount=shadowDamage(actor,target,skill);
+        if(!Float.isFinite(amount)||amount<0||amount>150)return false;
+        try {
+            return skill.isMastered(actor)||ShadowAccess.IN_SHADOW!=null
+                &&Boolean.TRUE.equals(ShadowAccess.IN_SHADOW.invoke(skill.getSkill(),target));
+        }catch(ReflectiveOperationException|RuntimeException|LinkageError unavailable){return false;}
+    }
+    private static boolean shadowEffect(AreaField field){
+        var status=field.getMobEffect();
+        return status!=null&&status.is(TensuraMobEffects.getReference(TensuraMobEffects.MOVEMENT_INTERFERENCE))
+            &&status.getDuration()==25&&status.getAmplifier()>=0&&status.getAmplifier()<=10
+            &&Float.isFinite(field.getDamage())&&field.getDamage()>=0&&field.getDamage()<=150;
+    }
+    private static boolean shadowShape(AreaField field,Combat.FieldInput input){
+        var c=ShadowBindMagic.CONFIG;
+        return field.getLife()==c.bindDuration&&field.position().equals(input.target().position())
+            &&field.getDamage()==shadowDamage(input.actor(),input.target(),input.skill())&&shadowEffect(field);
+    }
 
     private static double curseRange(){
         var c=CurseBindMagic.CONFIG;
@@ -145,7 +211,7 @@ public final class ScopedFields {
     static boolean allowed(ResourceLocation id,Mob caster,LivingEntity target,double range){
         if(!(target instanceof Mob mob)||!(mob instanceof Enemy)||!Combat.ordinaryMovementMob(mob))return false;
         var type=BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
-        return type!=null&&type.getNamespace().equals("minecraft")&&Settings.areaFields&&range>0
+        return type!=null&&type.getNamespace().equals("minecraft")&&(Settings.areaFields||Settings.fieldZones&&!Settings.legacyNativeAdapters)&&range>0
             &&Combat.ordinaryMovementMob(caster)
             &&mob.getBbWidth()<=1.25f&&mob.getBbHeight()<=2.9f
             &&Combat.eligibleBaseDelayedAttack(caster,target)&&caster.distanceToSqr(target)<=range*range
@@ -179,7 +245,8 @@ public final class ScopedFields {
         var binding=binding(skill);
         if(!acceptedRay||!(entity instanceof AreaField field)||!(level instanceof ServerLevel server)
             ||!server.getServer().isSameThread()||!validInput(input,binding)||field.getClass()!=binding.fieldClass
-            ||field.level()!=level||field.getOwner()!=caster||field.getMode()!=0||field.getTarget()!=null
+            ||field.level()!=level||field.getOwner()!=caster||field.getMode()!=0
+            ||(binding==SHADOW?field.getTarget()!=input.target():field.getTarget()!=null)
             ||!binding.shape.matches(field,input))return false;
         // TensuraProjectile derives a new instance from synced NBT on every getSkill().
         var synced=field.getSkill();
@@ -213,8 +280,8 @@ public final class ScopedFields {
     private static LivingEntity current(AreaField field){
         var c=TRACKED.get(field);
         if(c==null||field.isRemoved()||!(field.level() instanceof ServerLevel level)
-            ||!level.getServer().isSameThread()||level.getGameTime()>=c.until||!field.position().equals(c.origin)
-            ||field.getTarget()!=null||field.getMode()!=c.binding.profile.mode())return null;
+            ||!level.getServer().isSameThread()||level.getGameTime()>=c.until||field.getMode()!=c.binding.profile.mode()
+            ||(c.binding==SHADOW?field.getTarget()!=c.target.get():field.getTarget()!=null||!field.position().equals(c.origin)))return null;
         Mob caster=c.caster.get();
         LivingEntity target=c.target.get();
         ManasSkillInstance skill=c.skill.get();
@@ -223,8 +290,15 @@ public final class ScopedFields {
         if(c.binding==GRAVITY){
             if(!c.gravity.equals(GravityArea.tuning())||!GravityArea.stable(field,c.gravity)||field.getLife()!=c.life
                 ||!level.hasChunkAt(field.blockPosition())||!GravityArea.authority(caster,target,skill))return null;
-        }else if(!allowed(c.binding.id,caster,target,Math.min(c.reach,c.binding.profile.range(caster,skill)))
-            ||(c.binding==CURSE?RaceUtils.isUndead(target):target.fireImmune()))return null;
+        }else{
+            if(!allowed(c.binding.id,caster,target,Math.min(c.reach,c.binding.profile.range(caster,skill)))
+                ||(c.binding==CURSE&&RaceUtils.isUndead(target))||(c.binding==FIRE&&target.fireImmune()))return null;
+            if(Settings.fieldZones&&!Settings.legacyNativeAdapters
+                &&(!candidate(caster,skill)||!Combat.stillTargets(caster,target)))return null;
+            if(c.binding==SHADOW&&(!Settings.fieldZones||!shadowEffect(field)||field.getLife()!=c.life
+                ||!level.hasChunkAt(field.blockPosition())||!target.onGround()
+                ||SkillUtils.isSkillToggled(target,ResistanceSkills.DARKNESS_ATTACK_NULLIFICATION.get())))return null;
+        }
         var storage=SkillAPI.getSkillsFrom(caster);
         return storage!=null&&storage.getSkill(c.binding.id).orElse(null)==skill&&!skill.shouldRemove()?target:null;
     }

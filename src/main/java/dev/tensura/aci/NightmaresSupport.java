@@ -41,6 +41,56 @@ final class NightmaresSupport {
         static final List<AciApi.Adapter> ADAPTER=healingWaters();
     }
 
+    private static final class SlayerConfig {
+        static final Method CONFIG=lookup();
+        static Method lookup(){
+            try{return Class.forName(PREFIX+"slayer.SlayerArts",false,
+                    NightmaresSupport.class.getClassLoader()).getMethod("cfg");}
+            catch(ReflectiveOperationException|LinkageError|RuntimeException error){return null;}
+        }
+    }
+    static boolean fieldSupport(Mob actor, ManasSkillInstance i) {
+        if (!Settings.nightmaresMagic || Settings.legacyNativeAdapters
+                || i.getSkillId()==null || !i.getSkill().getClass().getName().equals(ARCANE)
+                || !(i.getSkill() instanceof Magic) || i.getModes()!=1
+                || !"trnightmare".equals(i.getSkillId().getNamespace()) || !matched()) return false;
+        boolean sky=i.getSkillId().getPath().equals("sky_god_restoration");
+        if (!sky && !i.getSkillId().getPath().equals("crystal_devil_carapace")) return false;
+        boolean established=Settings.slayerSupport && VerifiedLanes.packFighter(actor,i);
+        boolean extended=!established && (sky?Settings.fieldSupport:Settings.fieldWards);
+        if (!established) {
+            if (!extended || !VerifiedLanes.extendedActor(actor,i)
+                    || !(Combat.currentHostile(actor) instanceof Mob foe)
+                    || actor.distanceToSqr(foe)>(sky?64:16)) return false;
+        }
+        if (sky && !(actor.getHealth()<actor.getMaxHealth()*.75f)) return false;
+        try {
+            if (SlayerConfig.CONFIG==null) return false;
+            Object root=SlayerConfig.CONFIG.invoke(null);
+            Object cfg=root.getClass().getField(sky?"SkyRestoration":"CrystalCarapace").get(root);
+            var type=cfg.getClass();
+            double cost=type.getField("magiculeCost").getDouble(cfg);
+            if (!Double.isFinite(cost) || cost<0 || type.getField("cooldown").getInt(cfg)<=0
+                    || sky && type.getField("castTicks").getInt(cfg)<0) return false;
+            if (sky) {
+                double heal=type.getField("healShare").getDouble(cfg);
+                double reach=type.getField("range").getDouble(cfg);
+                return heal>0 && heal<=1 && reach>0 && reach<=64 && !Sky.ADAPTER.isEmpty()
+                    && (!extended || cost>0 && reach<=16
+                        && type.getField("castTicks").getInt(cfg)<=100);
+            }
+            double reduction=type.getField("damageReduction").getDouble(cfg);
+            return !Crystal.ADAPTER.isEmpty() && type.getField("thornShare").getDouble(cfg)==0
+                && reduction>0 && reduction<=1 && type.getField("durationSeconds").getInt(cfg)>0
+                && (!extended || boundedCarapace(cost,reduction,type.getField("durationSeconds").getInt(cfg)));
+        } catch (ReflectiveOperationException|RuntimeException|LinkageError error){return false;}
+    }
+    static boolean boundedCarapace(double cost,double reduction,int seconds) {
+        return Double.isFinite(cost) && cost>0 && reduction>0 && reduction<=.75 && seconds>0 && seconds<=60;
+    }
+    static boolean allowsSupport(Mob actor,ManasSkillInstance i,AciApi.Adapter a){
+        return fieldSupport(actor,i) && get(i).stream().anyMatch(mode->mode==a);
+    }
     static boolean channelHeal(AciApi.Adapter adapter){return adapter instanceof HealingWaters;}
 
     static boolean makerShield(AciApi.Adapter a){return Maker.ADAPTER.contains(a);}
@@ -58,7 +108,7 @@ final class NightmaresSupport {
                 case "crystal_devil_carapace" -> Crystal.ADAPTER;
                 case "sky_god_restoration" -> Sky.ADAPTER;
                 case "fire_god_pyre_ward","sky_god_gale_wall" -> Wards.ADAPTER;
-                default -> Settings.schoolWards && !Settings.legacyNativeAdapters
+                default -> SchoolWards.enabled() && !Settings.legacyNativeAdapters
                     && SchoolWards.isShield(instance) ? Wards.ADAPTER : List.of();
             };
         }
@@ -105,6 +155,7 @@ final class NightmaresSupport {
                 public AciApi.Role role(){return AciApi.Role.HEAL;}
                 public int mode(){return 0;}
                 public double priority(){return 96;}
+                public boolean selfOnly(){return !Settings.legacyNativeAdapters;}
                 public double range(Mob actor, ManasSkillInstance skill){
                     try {return range.getDouble(section.get(config.invoke(null)));}
                     catch(ReflectiveOperationException|RuntimeException|LinkageError error){return 0;}
@@ -120,7 +171,7 @@ final class NightmaresSupport {
                     }
                 }
                 public boolean eligible(Mob actor, LivingEntity target, ManasSkillInstance skill){
-                    return Settings.nightmaresMagic && (target == actor || actor.hasLineOfSight(target));
+                    return Settings.nightmaresMagic && (target == actor || Settings.legacyNativeAdapters && actor.hasLineOfSight(target));
                 }
                 public boolean defensive(){return true;}
             });

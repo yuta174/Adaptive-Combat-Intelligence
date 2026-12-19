@@ -8,7 +8,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.TamableAnimal;
-import java.util.Objects;
 
 /** Fill a missing race attachment for an exact native NPC, never replace an existing race. */
 final class NativeOrigins {
@@ -37,14 +36,17 @@ final class NativeOrigins {
 
     static boolean bind(Mob actor,Races storage) {
         var expected=origin(actor);
-        if(expected==null || actor.tickCount<200 || storage.hasHeldAbility()
+        if(!Settings.origins || expected==null || actor.tickCount<200 || storage.hasHeldAbility()
                 || storage.getRace().isPresent() || !Combat.ordinaryMovementMob(actor)
                 || StockCastOwnership.blocksAci(actor))return false;
         var data=TensuraStorages.getExistenceFrom(actor);
         if(data==null || data.isTrueHero() || data.isTrueDemonLord() || data.getTemporaryOwner()!=null)return false;
-        var owner=Combat.owner(actor);
+        var before=ProgressionIntegrity.snapshot(actor);
+        if(before==null)return false;
+        var owner=before.owner();
+        // Keep the pre-existing stricter origin rule: a tamed mob needs its live native owner.
         if(actor instanceof TamableAnimal tame && (tame.isOrderedToSit()
-            || tame.isTame()!=(owner!=null) || !Objects.equals(owner,tame.getOwnerUUID())))return false;
+            || tame.isTame()!=(owner!=null) || !java.util.Objects.equals(owner,tame.getOwnerUUID())))return false;
         if(owner!=null) {
             if(!(actor instanceof TamableAnimal tame))return false;
             var live=tame.getOwner();
@@ -53,8 +55,7 @@ final class NativeOrigins {
         }
         var race=RaceAPI.getRaceRegistry().get(expected);
         if(!BranchProfiles.permits(race) || !expected.equals(race.getRegistryName())
-                || storage.getRace().isPresent() || !storage.setRace(expected,false))return false;
-        return storage.getRace().filter(r->expected.equals(r.getRaceId())).isPresent()
-            && Objects.equals(owner,Combat.owner(actor));
+                || storage.getRace().isPresent() || !expected.equals(origin(actor)))return false;
+        return ProgressionIntegrity.mutate(actor,storage,null,expected,before,()->storage.setRace(expected,false));
     }
 }

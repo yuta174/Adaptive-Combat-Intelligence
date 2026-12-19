@@ -1,0 +1,20 @@
+package dev.tensura.aci.mixin;
+import com.llamalad7.mixinextras.injector.wrapoperation.*;
+import dev.tensura.aci.ScopedCutShots;
+import io.github.manasmods.manascore.skill.api.ManasSkillInstance;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.level.Level;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+@Mixin(targets=ScopedCutShots.SLASH,remap=false)
+public abstract class ScopedSlashLaunchMixin {
+    @WrapOperation(method="onPressed",at=@At(value="INVOKE",
+        target="Lio/github/manasmods/tensura/util/EnergyHelper;isOutOfEnergy(Lnet/minecraft/world/entity/LivingEntity;Lio/github/manasmods/manascore/skill/api/ManasSkillInstance;I)Z"))
+    private boolean aci$cost(LivingEntity a,ManasSkillInstance i,int mode,Operation<Boolean> stock){
+        return ScopedCutShots.payment(a,i,mode,()->stock.call(a,i,mode));
+    }
+    @WrapOperation(method="onPressed",at=@At(value="INVOKE",target="Lnet/minecraft/world/level/Level;addFreshEntity(Lnet/minecraft/world/entity/Entity;)Z"))
+    private boolean aci$insert(Level l,Entity p,Operation<Boolean> stock,ManasSkillInstance i,LivingEntity a,int key,int mode){
+        return ScopedCutShots.insert(l,p,a,()->stock.call(l,p));
+    }
+}

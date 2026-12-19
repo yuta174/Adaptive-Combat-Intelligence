@@ -23,6 +23,11 @@ abstract class VoiceCannonCastMixin {
         if(!DirectVoiceCannon.claim(caster,skill,mode))ci.cancel();
     }
 
+    @WrapOperation(method="onPressed",at=@At(value="INVOKE",target="Lio/github/manasmods/tensura/util/EnergyHelper;isOutOfEnergy(Lnet/minecraft/world/entity/LivingEntity;Lio/github/manasmods/manascore/skill/api/ManasSkillInstance;I)Z"))
+    private boolean aci$nativeDebit(LivingEntity actor,ManasSkillInstance skill,int mode,Operation<Boolean> original){
+        return DirectVoiceCannon.debit(actor,skill,mode,()->original.call(actor,skill,mode));
+    }
+
     @Inject(method="onPressed",at=@At(value="INVOKE",target="Lio/github/manasmods/manascore/skill/api/ManasSkillInstance;setCoolDown(II)V"),cancellable=true)
     private void aci$afterMastery(ManasSkillInstance skill,LivingEntity caster,int key,int mode,CallbackInfo ci){
         if(!DirectVoiceCannon.afterMastery(caster,skill,mode))ci.cancel();

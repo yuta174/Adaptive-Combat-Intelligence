@@ -14,6 +14,6 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class NightmaresMiasmaReleaseMixin {
     @WrapOperation(method="onRelease",at=@At(value="INVOKE",target="Lio/github/manasmods/tensura/util/EnergyHelper;isOutOfEnergy(Lnet/minecraft/world/entity/LivingEntity;Lio/github/manasmods/manascore/skill/api/ManasSkillInstance;I)Z"))
     private boolean aci$beforeDebit(LivingEntity caster,ManasSkillInstance skill,int mode,Operation<Boolean> call){
-        return !NightmaresQueuedFields.beforeDebit(caster,skill,mode)||call.call(caster,skill,mode);
+        return NightmaresQueuedFields.debit(caster,skill,mode,()->call.call(caster,skill,mode));
     }
 }

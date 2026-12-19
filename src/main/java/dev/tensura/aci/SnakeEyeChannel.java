@@ -4,6 +4,10 @@ import dev.tensura.aci.mixin.SnakeEyeConfigAccessor;
 import io.github.manasmods.manascore.skill.api.*;
 import io.github.manasmods.tensura.ability.skill.extra.SnakeEyeSkill;
 import io.github.manasmods.tensura.effect.template.TensuraMobEffectInstance;
+import io.github.manasmods.tensura.entity.monster.GoblinEntity;
+import io.github.manasmods.tensura.util.EnergyHelper;
+import java.lang.ref.WeakReference;
+import net.minecraft.world.entity.monster.Zombie;
 import io.github.manasmods.tensura.registry.effect.TensuraMobEffects;
 import io.github.manasmods.tensura.storage.TensuraStorages;
 import io.github.manasmods.tensura.util.ObjectSelectionHelper;
@@ -33,7 +37,8 @@ public final class SnakeEyeChannel {
         MobEffectInstance installed;
         int next,installedDuration;
         long lastTick=Long.MIN_VALUE;
-        boolean paid,revoked,credited;
+        boolean paid,revoked,credited,pinned;
+        WeakReference<Mob> actor;
     }
     private static final class Start {
         final Combat.FieldInput input;final int key;
@@ -56,6 +61,33 @@ public final class SnakeEyeChannel {
     private static final class Declined extends RuntimeException{Declined(){super(null,null,false,false);}}
     static boolean tracked(AciApi.Adapter a){return a==ADAPTER;}
     static AciApi.Adapter adapter(ManasSkillInstance skill){return exact(skill)?ADAPTER:null;}
+    private static boolean pinned(){
+        return Settings.enabled&&Settings.verifiedDefaults&&!Settings.legacyNativeAdapters&&Settings.pinnedSnakeEye
+            &&OfflinePackProjectileProfile.matches()&&VerifiedLanes.pinnedCore()&&StockCastOwnership.pinnedPair();
+    }
+    static boolean pinnedSkill(ManasSkillInstance i){return pinned()&&i!=null&&exact(i);}
+    static boolean pinnedCandidate(Mob a,ManasSkillInstance i){
+        return pinnedSkill(i)&&a.getTarget()!=null&&eligible(a,a.getTarget(),i);
+    }
+    private static boolean selected(){
+        return pinned()||Settings.snakeEye;
+    }
+    private static boolean pinnedPair(Mob a,LivingEntity target,ManasSkillInstance i,ServerLevel w){
+        if(a.getClass()!=GoblinEntity.class||target.getClass()!=Zombie.class||a.getTarget()!=target||((Mob)target).getTarget()!=a
+            ||a.isBaby()||((Mob)target).isBaby()||a.isNoAi()||((Mob)target).isNoAi()||a.isVehicle()||target.isVehicle()
+            ||target.isPassenger()||!target.isPickable()||target.isInvulnerable()||!a.hasLineOfSight(target)||a.distanceToSqr(target)>144
+            ||NativeOrigins.changing(a)||NativeOrigins.changing(target)||StockCastOwnership.blocksAci(a)
+            ||!NativeOwnership.confirmedUnowned(a)||!NativeOwnership.confirmedUnowned(target)
+            ||SerpentLance.summoned(a)||SerpentLance.summoned(target)||i.isTemporarySkill()||i.isSubInstance()||i.isToggled()
+            ||i.getMastery()<0||i.isMastered(a)||w.getNearestPlayer(a,48)!=null||w.getNearestPlayer(target,48)!=null)return false;
+        double ep=EnergyHelper.getMaxEP(a),targetEp=EnergyHelper.getMaxEP(target);
+        return Double.isFinite(ep)&&ep>0&&Double.isFinite(targetEp)&&targetEp>=0;
+    }
+    private static boolean funds(Mob a,Tuning t){
+        var e=TensuraStorages.getExistenceFrom(a);double max=EnergyHelper.getMaxMagicule(a);
+        return e!=null&&Double.isFinite(max)&&max>0&&Double.isFinite(e.getMagicule())&&Double.isFinite(e.getAura())
+            &&e.getMagicule()>=t.mp+Math.max(1,max*.1)&&e.getAura()>=t.ap;
+    }
     private static boolean exact(ManasSkillInstance skill){
         return NativeOwnership.matched()&&ScopedFields.baseVersion()&&ID.equals(skill.getSkillId())
             &&skill.getSkill().getClass()==SnakeEyeSkill.class&&skill.getModes()==5;
@@ -72,24 +104,27 @@ public final class SnakeEyeChannel {
         if(c==null||reach==0||c.increaseTick<=MAX_DURATION||c.increaseTick>10000||!Double.isFinite(c.magiculeCost)
             ||c.magiculeCost<=0||c.magiculeCost>1000)return null;
         double aura=((SnakeEyeSkill)skill.getSkill()).getAuraCost(actor,skill,MODE);
+        if(pinned()&&(reach!=20||c.increaseTick!=300||c.magiculeCost!=80||aura!=0
+            ||((SnakeEyeSkill)skill.getSkill()).getMagiculeCost(actor,skill,MODE)!=80))return null;
         return Double.isFinite(aura)&&aura>=0&&aura<=1000?new Tuning(reach,c.increaseTick,c.magiculeCost,aura):null;
     }
     private static boolean authority(Combat.FieldInput input){
         var actor=input.actor();var target=input.target();var skill=input.skill();
         if(!(actor.level() instanceof ServerLevel level)||target.level()!=level||!level.getServer().isSameThread()
-            ||!Settings.snakeEye||!exact(skill)||level.getEntity(actor.getUUID())!=actor||level.getEntity(target.getUUID())!=target
+            ||!selected()||!exact(skill)||level.getEntity(actor.getUUID())!=actor||level.getEntity(target.getUUID())!=target
             ||!Objects.equals(input.owner(),Combat.owner(actor))||!Combat.ordinaryMovementMob(actor)
             ||!Combat.eligibleBaseDelayedAttack(actor,target)||!Combat.stillTargets(actor,target)||skill.shouldRemove()
             ||!skill.canInteractSkill(actor)||!skill.canActivateSkill(actor,MODE)||skill.onCoolDown(MODE)||actor.isShiftKeyDown()||actor.isPassenger()
             ||NightmaresOgres.matches(actor)&&!NightmaresOgres.ownsSkillLane(ID))return false;
+        if(pinned()&&(input.owner()!=null||!pinnedPair(actor,target,skill,level)))return false;
         if(input.owner()!=null&&!(level.getEntity(input.owner()) instanceof LivingEntity owner&&owner.isAlive()&&!owner.isRemoved()))return false;
         var s=SkillAPI.getSkillsFrom(actor);
         return s!=null&&s.getSkill(ID).orElse(null)==skill&&NativeOwnership.singleOwnerLane(input);
     }
     private static boolean eligible(Mob actor,LivingEntity target,ManasSkillInstance skill){
-        return Settings.snakeEye&&target!=null&&actor.distanceToSqr(target)<=range()*range()
-            &&authority(new Combat.FieldInput(actor,target,skill,Combat.owner(actor)))&&tuning(actor,skill)!=null
-            &&target.getEffect(effect())==null;
+        if(!selected()||target==null||actor.distanceToSqr(target)>range()*range()
+            ||!authority(new Combat.FieldInput(actor,target,skill,Combat.owner(actor)))||target.getEffect(effect())!=null)return false;
+        var tune=tuning(actor,skill);return tune!=null&&(!pinned()||funds(actor,tune));
     }
     private static boolean exactSlot(Combat.FieldInput input,int key){
         var a=TensuraStorages.getAbilityFrom(input.actor());
@@ -136,8 +171,11 @@ public final class SnakeEyeChannel {
         if(ticks==0){
             var x=TensuraStorages.getExistenceFrom(actor);
             if(x==null||!Double.isFinite(x.getMagicule())||!Double.isFinite(x.getAura())||x.getMagicule()<tune.mp||x.getAura()<tune.ap)return false;
+            if(pinned()&&!funds(actor,tune))return false;
+            channel.pinned=pinned();channel.actor=channel.pinned?new WeakReference<>(actor):null;
             channel.tuning=tune;
         }
+        if(channel.pinned&&!pinned())return false;
         var p=new Pulse(channel,input,key,ticks,tune);
         if(!previous(p))return false;
         channel.lastTick=now;ACTIVE.set(p);
@@ -187,7 +225,13 @@ public final class SnakeEyeChannel {
         var p=active(actor);
         if(p==null||!p.claimed||p.triedDebit||tick!=0||mode!=MODE||p.input.skill()!=skill||!live(p)||!previous(p)||ray(actor,p.tuning.range)!=p.input.target())return true;
         p.triedDebit=true;
-        var exhausted=original.getAsBoolean();p.channel.paid=!exhausted;return exhausted;
+        if(!p.channel.pinned){var exhausted=original.getAsBoolean();p.channel.paid=!exhausted;return exhausted;}
+        var a=p.input.actor();var store=TensuraStorages.getExistenceFrom(a);
+        if(store==null||!funds(a,p.tuning))return true;
+        double before=store.getMagicule(),aura=store.getAura();
+        p.channel.paid=!original.getAsBoolean()&&TensuraStorages.getExistenceFrom(a)==store
+            &&Math.abs(before-store.getMagicule()-p.tuning.mp)<1.e-5&&store.getAura()==aura;
+        return !p.channel.paid;
     }
     public static LivingEntity selection(LivingEntity actor,double range,boolean multi,Supplier<LivingEntity> original){
         if(!scoped(actor))return original.get();
@@ -247,6 +291,16 @@ public final class SnakeEyeChannel {
         if(!scoped(actor)){original.run();return;}
         var p=active(actor);
         if(p!=null&&p.selected&&p.tick==0&&p.cue==null)p.cue=original;
+    }
+    static void target(net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent e){
+        if(e.isCanceled()||!(e.getEntity().level() instanceof ServerLevel w)||!w.getServer().isSameThread())return;
+        var changed=e.getEntity();var next=e.getNewAboutToBeSetTarget();
+        var p=ACTIVE.get();if(p!=null&&p.channel.pinned&&(p.input.actor()==changed&&p.input.target()!=next
+            ||p.input.target()==changed&&p.input.actor()!=next))p.channel.revoked=true;
+        for(var entry:EFFECTS.entrySet()){
+            var c=entry.getValue();var a=c.actor==null?null:c.actor.get();
+            if(c.pinned&&a!=null&&(a==changed&&entry.getKey()!=next||entry.getKey()==changed&&a!=next))c.revoked=true;
+        }
     }
     static void finish(Channel c,LivingEntity target){
         if(c!=null&&target!=null&&EFFECTS.get(target)==c)EFFECTS.remove(target);
