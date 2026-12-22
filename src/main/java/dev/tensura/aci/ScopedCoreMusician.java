@@ -42,6 +42,8 @@ public enum ScopedCoreMusician implements AciApi.Adapter {
     private static final class Frame {
         final Mob a,t;final ManasSkillInstance i;final ScopedCoreMusician r;final ServerLevel w;
         final int k;final List<AABB> boxes;
+        DamageSource contact;
+        int virtuosoCancelCooldown;
         boolean entered,tried,paid,picked,struck,accepted,revoked;
         Frame(Mob a,Mob t,ManasSkillInstance i,ScopedCoreMusician r,int k,List<AABB> boxes){
             this.a=a;this.t=t;this.i=i;this.r=r;this.k=k;this.boxes=boxes;w=(ServerLevel)a.level();
@@ -63,7 +65,7 @@ public enum ScopedCoreMusician implements AciApi.Adapter {
             &&s.getMagiculeCost(a,i,mode)==cost&&s.getAuraCost(a,i,mode)==0;
     }
     private boolean live(Mob a,Mob t, ManasSkillInstance i){
-        if(!shape(i)||a.getClass()!=GoblinEntity.class||t.getClass()!=Zombie.class||!(a.level() instanceof ServerLevel w)
+        if(!shape(i)||(a.getClass()!=GoblinEntity.class&&!VerifiedLanes.fieldInput(a,t,i))||t.getClass()!=Zombie.class||!(a.level() instanceof ServerLevel w)
             ||!w.getServer().isSameThread()||t.level()!=w||w.getEntity(a.getUUID())!=a||w.getEntity(t.getUUID())!=t
             ||!a.isAlive()||!t.isAlive()||!t.isPickable()||t.isInvulnerable()||a.isBaby()||t.isBaby()||a.isNoAi()||t.isNoAi()
             ||a.isPassenger()||a.isVehicle()||t.isPassenger()||t.isVehicle()||a.isUsingItem()||a.isSleeping()
@@ -132,7 +134,7 @@ public enum ScopedCoreMusician implements AciApi.Adapter {
         var boxes=geometry(a,t);if(boxes.isEmpty())return false;
         var f=new Frame(a,t,i,this,k,boxes);if(!slot(f))return false;
         ACTIVE.set(f);
-        try{return original.getAsBoolean()&&f.entered&&f.paid&&f.struck&&i.getCoolDown(mode)==1;}
+        try{return original.getAsBoolean()&&f.entered&&f.paid&&f.struck&&i.getCoolDown(mode)==(f.virtuosoCancelCooldown==0?1:f.virtuosoCancelCooldown);}
         finally{ACTIVE.remove();if(f.tried)NEXT.put(a,f.w.getGameTime()+24);}
     }
     private static Frame onCaster(LivingEntity a){var f=ACTIVE.get();return f!=null&&f.a==a?f:null;}
@@ -169,7 +171,21 @@ public enum ScopedCoreMusician implements AciApi.Adapter {
         if(!f.paid||!f.picked||f.struck||target!=f.t||i!=f.i||mode!=f.r.mode||n!=f.r.damage||!live(f)
             ||source.getEntity()!=a||source.getDirectEntity()!=a||!source.is(TensuraDamageTypes.SOUND_BLAST)
             ||!(source instanceof TensuraDamageSource nativeSource)||nativeSource.tensura$getAbilityInstance()!=i||nativeSource.tensura$getAbilityMode()!=mode)return false;
-        f.struck=true;f.accepted=original.getAsBoolean();return f.accepted;
+        f.struck=true;
+        f.contact=source;
+        try{f.accepted=original.getAsBoolean();return f.accepted;}
+        finally{f.contact=null;}
+    }
+    // Sonic Blast alone sets its own native one-second cooldown before contacting the original.
+    // Sound Wave sets its cooldown after hurt and is deliberately not admitted here.
+    static boolean exactVirtuosoContact(LivingEntity defender,Mob attacker,ManasSkillInstance i,DamageSource d){
+        var f=onCaster(attacker);
+        return f!=null&&f.r==BLAST&&f.paid&&f.picked&&f.struck&&f.virtuosoCancelCooldown==0
+            &&f.t==defender&&f.i==i&&f.contact==d&&live(f);
+    }
+    static boolean receiveVirtuosoCancel(LivingEntity defender,Mob attacker,ManasSkillInstance i,DamageSource d,int cooldown){
+        if(!exactVirtuosoContact(defender,attacker,i,d)||cooldown!=300||i.getCoolDown(0)!=cooldown)return false;
+        ACTIVE.get().virtuosoCancelCooldown=cooldown;return true;
     }
     public static boolean camera(LivingEntity target,float strength,int duration,LivingEntity actor,int mode){
         var f=onCaster(actor);

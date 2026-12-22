@@ -3,6 +3,7 @@ package dev.tensura.aci.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.*;
 import dev.tensura.aci.ScopedCrimsonThorns;
+import dev.tensura.aci.ScopedHaemalCrown;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
@@ -16,11 +17,13 @@ import org.spongepowered.asm.mixin.injection.At;
 abstract class ScopedCrimsonThornsEffectsMixin {
     @WrapOperation(method="spill",at=@At(value="FIELD",target="Lnet/minecraft/world/entity/LivingEntity;invulnerableTime:I",opcode=Opcodes.PUTFIELD))
     private static void aci$selfHealthIFrame(LivingEntity actor,int reset,Operation<Void> stock){
-        ScopedCrimsonThorns.reset(actor,reset,()->stock.call(actor,reset));
+        if(ScopedHaemalCrown.convertingSelf(actor))ScopedHaemalCrown.convertedReset(actor,reset,()->stock.call(actor,reset));
+        else ScopedCrimsonThorns.reset(actor,reset,()->stock.call(actor,reset));
     }
     @WrapOperation(method="spill",at=@At(value="INVOKE",target="Lnet/minecraft/world/entity/LivingEntity;hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"))
     private static boolean aci$actualSourceDebit(LivingEntity actor,DamageSource d,float n,Operation<Boolean> stock){
-        return ScopedCrimsonThorns.selfHurt(actor,d,n,()->stock.call(actor,d,n));
+        return ScopedHaemalCrown.convertingSelf(actor)?ScopedHaemalCrown.convertedHurt(actor,d,n,()->stock.call(actor,d,n))
+            :ScopedCrimsonThorns.selfHurt(actor,d,n,()->stock.call(actor,d,n));
     }
     @WrapMethod(method="crimsonThorns")
     private static float aci$ownedStrike(ServerLevel w,LivingEntity a,LivingEntity t,DamageSource d,float n,long seed,Operation<Float> stock){

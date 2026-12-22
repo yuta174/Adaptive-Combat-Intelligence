@@ -10,7 +10,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value=IceLanceProjectile.class,remap=false)
 abstract class ScopedChargeLancesBodyMixin extends WaterBallProjectile implements ScopedChargeLances.BodyHook {
-    ScopedChargeLancesBodyMixin(EntityType<? extends Projectile> type,Level w){super(type,w);}
+    ScopedChargeLancesBodyMixin(EntityType<? extends WaterBallProjectile> type,Level w){super(type,w);}
     @Override public boolean shouldBeSaved(){return !ScopedChargeLances.marked(this)&&super.shouldBeSaved();}
     @Override public boolean saveAsPassenger(CompoundTag n){return !ScopedChargeLances.marked(this)&&super.saveAsPassenger(n);}
     @Inject(method="tick",at=@At("HEAD"),cancellable=true,require=1)

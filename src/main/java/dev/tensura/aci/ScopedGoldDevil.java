@@ -30,8 +30,8 @@ public final class ScopedGoldDevil {
     private static final class RushGrace {
         final Mob actor,foe;final ServerLevel world;final ManasSkillInstance skill;
         final Map<Object,Object> nativeMap=new HashMap<>();
-        boolean offered;
-        RushGrace(Mob a,Mob t,ServerLevel w,ManasSkillInstance i){actor=a;foe=t;world=w;skill=i;}
+        boolean offered;final boolean school;
+        RushGrace(Mob a,Mob t,ServerLevel w,ManasSkillInstance i,boolean school){actor=a;foe=t;world=w;skill=i;this.school=school;}
     }
     private record Pair(Mob actor,Mob foe,ServerLevel world,Set<ManasSkillInstance> contributors,
                         Map<Object,Object> gild,Map<Object,Object> sealed) {}
@@ -196,10 +196,21 @@ public final class ScopedGoldDevil {
         return c==null||d!=c.first&&d!=c.second||t==c.pair.foe&&source(c,d)&&current(c);
     }
     public static void rushGrace(Mob a,Mob t,ManasSkillInstance i,int ticks,Runnable stock){
+        installRushGrace(a,t,i,ticks,false,stock);
+    }
+    // Shares the exact DragonSlayerKit Map.merge without writing the native global map.
+    static void foreignIsolatedRushGrace(Mob a,Mob t,ManasSkillInstance i,int ticks,Runnable stock){
+        installRushGrace(a,t,i,ticks,true,stock);
+    }
+    private static boolean validGrace(RushGrace g){
+        return g.school?SlayerRushes.hazardGraceAuthority(g.actor,g.foe,g.skill):
+            pairLive(g.actor,g.foe,g.world)&&owns(g.actor,g.skill)&&g.skill.getSkillId().getPath().equals(RUSH);
+    }
+    private static void installRushGrace(Mob a,Mob t,ManasSkillInstance i,int ticks,boolean school,Runnable stock){
         if(ticks!=40||INSTALL_GRACE.get()!=null||!(a.level() instanceof ServerLevel w)
-            ||!pairLive(a,t,w)||!owns(a,i)||!i.getSkillId().getPath().equals(RUSH)
             ||(GRACE.size()>=LIMIT&&!GRACE.containsKey(a)))return;
-        var g=new RushGrace(a,t,w,i);
+        var g=new RushGrace(a,t,w,i,school);
+        if(!validGrace(g))return;
         INSTALL_GRACE.set(g);
         try{stock.run();if(g.offered&&Long.valueOf(w.getGameTime()+40).equals(g.nativeMap.get(a.getUUID())))GRACE.put(a,g);}
         finally{INSTALL_GRACE.remove();}
@@ -209,15 +220,15 @@ public final class ScopedGoldDevil {
         var g=INSTALL_GRACE.get();
         if(g==null||a!=g.actor)return stock.apply(map,fn);
         if(g.offered||ticks!=40||!a.getUUID().equals(id)||!Long.valueOf(g.world.getGameTime()+40).equals(end)
-            ||!pairLive(g.actor,g.foe,g.world)||!owns(g.actor,g.skill))return null;
+            ||!validGrace(g))return null;
         g.offered=true;return stock.apply(g.nativeMap,fn);
     }
     public static boolean rushGraceFallWrite(LivingEntity a){
-        var g=INSTALL_GRACE.get();return g==null||g.actor!=a||g.offered&&pairLive(g.actor,g.foe,g.world)&&owns(g.actor,g.skill);
+        var g=INSTALL_GRACE.get();return g==null||g.actor!=a||g.offered&&validGrace(g);
     }
     private static boolean graceLive(RushGrace g){
         var time=g.nativeMap.get(g.actor.getUUID());
-        return time instanceof Long at&&at>=g.world.getGameTime()&&pairLive(g.actor,g.foe,g.world)&&owns(g.actor,g.skill);
+        return time instanceof Long at&&at>=g.world.getGameTime()&&validGrace(g);
     }
     public static Object readRushGrace(LivingEntity a,Object id,Supplier<Object> stock){
         var raw=stock.get();var g=GRACE.get(a);

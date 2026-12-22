@@ -80,11 +80,11 @@ public enum SchoolControl implements AciApi.Adapter {
             var m=(ArcaneSlayerSpellMagic)i.getSkill();var cfg=SlayerArts.cfg();var key=m.spell();
             if(!i.getSkillId().equals(key.location())||!SchoolSlayerArts.canStart(a,key))return null;
             var t=switch(key){
-                case HOLY_DEVIL_CHAINS->{var c=cfg.HolyChains;yield new Tune(Engine.CHAIN,c.magiculeCost,c.castTicks,c.cooldown,
+                case HOLY_DEVIL_CHAINS->{var c=cfg.HolyChains;yield new Tune(Engine.CHAIN,c.magiculeCost,SchoolSlayerArts.castTicks(key),c.cooldown,
                     c.range,0,0,c.damage,c.pull,c.bindTicks,c.slowLevel);}
                 case LIGHT_GOD_JUDGEMENT->{var c=cfg.LightJudgement;yield new Tune(Engine.MARK,c.magiculeCost,c.castTicks,c.cooldown,
                     c.range,c.delayTicks,c.radius,c.damage,0,0,0);}
-                case CRYSTAL_DEVIL_SPINE->{var c=cfg.CrystalSpine;yield new Tune(Engine.SPINE,c.magiculeCost,c.castTicks,c.cooldown,
+                case CRYSTAL_DEVIL_SPINE->{var c=cfg.CrystalSpine;yield new Tune(Engine.SPINE,c.magiculeCost,SchoolSlayerArts.castTicks(key),c.cooldown,
                     c.length,c.travelTicks,c.radius,c.damage,c.launch,0,0);}
                 case BLACK_THUNDER_CHAIN->{var c=cfg.ThunderChain;yield c.magiculeCost==1500&&c.cooldown==4&&c.range==20
                     &&c.jumpRange==8&&c.maxTargets==4&&c.damage==90&&SlayerQuietWards.clear(key.element())?
@@ -118,7 +118,7 @@ public enum SchoolControl implements AciApi.Adapter {
             };
             if(t==null||t.engine!=IDS.get(i.getSkillId().getPath())||m.getMagiculeCost(a,i,0)!=t.mana
                 ||m.getCastingTime(i,a)!=t.cast||!t.engine.wind()&&!t.engine.quiet()&&SchoolSlayerArts.cooldown(key)!=t.cooldown
-                ||!bounded(t.mana,1,200000)||!bounded(t.cast,t.engine==Engine.DANCE||t.engine==Engine.THUNDER||t.engine==Engine.SCYTHE?0:1,80)||!bounded(t.cooldown,1,180)
+                ||!bounded(t.mana,1,200000)||!bounded(t.cast,t.engine==Engine.CHAIN||t.engine==Engine.SPINE||t.engine==Engine.DANCE||t.engine==Engine.THUNDER||t.engine==Engine.SCYTHE?0:1,80)||!bounded(t.cooldown,1,180)
                 ||!bounded(t.reach,6,48)||!bounded(t.damage,1,1000))return null;
             return switch(t.engine){
                 case CHAIN -> bounded(t.motion,0,2)&&bounded(t.effectTicks,1,200)&&bounded(t.effectLevel,0,8)?t:null;

@@ -69,7 +69,7 @@ public enum ScopedTimeReactions implements AciApi.Adapter {
     private Map<?,?> controls(){return this==GLIMPSE?ScopedJuliusReactionState.aci$glimpses():ScopedTimeReactionState.aci$echoers();}
     private boolean config(Mob a,ManasSkillInstance i){
         var m=(Magic)i.getSkill();
-        if(m.getCastingTime(i,a)!=0||m.getMagiculeCost(a,i,0)!=12000D||m.getAuraCost(a,i,0)!=0||!m.canLearnSkill(i,a))return false;
+        if(m.getCastingTime(i,a)!=1||m.getMagiculeCost(a,i,0)!=12000D||m.getAuraCost(a,i,0)!=0||!m.canLearnSkill(i,a))return false;
         var n=NightmareTimeMagicConfig.get();
         if(this==GLIMPSE){
             var p=n.FutureGlimpse;return p.castTicks==0&&p.magiculeCost==12000D&&p.durationTicks==200&&p.cooldown==cooldown
@@ -106,7 +106,7 @@ public enum ScopedTimeReactions implements AciApi.Adapter {
     public int mode(){return 0;}
     public double priority(){return this==GLIMPSE?79:65;}
     public double range(Mob a,ManasSkillInstance i){return 10;}
-    public int castTicks(Mob a,ManasSkillInstance i){return 0;}
+    public int castTicks(Mob a,ManasSkillInstance i){return 1;}
     public LivingEntity select(Mob a,ManasSkillInstance i){return a;}
     public boolean eligible(Mob a,LivingEntity t,ManasSkillInstance i){return a==t&&candidate(a,i);}
     private static boolean slot(F f){var s=TensuraStorages.getAbilityFrom(f.a);return s!=null&&s.isAbilityInActivePreset(f.key,f.i.getSkill(),0);}

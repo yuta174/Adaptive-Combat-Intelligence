@@ -24,6 +24,13 @@ final class ScopedGraceZoneInputMixins {
             if(ScopedGraceZones.enter(ScopedGraceZones.HELIOS,i,a,s,mode,held))stock.call(i,a,held,s,mode);
         }
     }
+    @Pseudo @Mixin(targets=ScopedGraceZones.OCEAN_SKILL,remap=false)
+    abstract static class Ocean implements ScopedGraceZones.Input {
+        @WrapMethod(method="onPressed")
+        private void aci$waterPress(ManasSkillInstance i,LivingEntity a,int s,int mode,Operation<Void> stock){
+            if(ScopedGraceZones.enter(ScopedGraceZones.OCEAN,i,a,s,mode,0))stock.call(i,a,s,mode);
+        }
+    }
     @Pseudo @Mixin(targets=ScopedGraceZones.ZONES,remap=false)
     abstract static class Queue {
         @WrapOperation(method="add",at=@At(value="INVOKE",target="Ljava/util/List;add(Ljava/lang/Object;)Z"))

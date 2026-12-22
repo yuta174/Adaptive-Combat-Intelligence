@@ -1,4 +1,5 @@
 package dev.tensura.aci;
+import io.github.manasmods.tensura.effect.template.TensuraMobEffectInstance;
 
 import com.github.hvnbael.trnightmare.ability.magic.grimoire.Grimoire;
 import com.github.hvnbael.trnightmare.config.ability.magic.NightmareLavaMagicConfig;
@@ -114,7 +115,8 @@ public enum GrimoireBursts implements AciApi.Adapter {
         int stellar(){return switch(type){case "BlackStarMagic"->1;case "FallingHeavenMagic"->2;case "SevenStarJudgementMagic"->3;default->0;};}
         double starRange(){return stellar()==1?32:stellar()==2?48:40;}
         double starRadius(){return stellar()==1?10:stellar()==2?21:stellar()==3?13:12;}
-        boolean voidMagic(){return voidRay()||voidCrush()||voidWell();}
+        boolean voidMagic(){return voidRay()||voidCrush()||voidWell()||zeroGravity();}
+        boolean zeroGravity(){return type.equals("ZeroGravityMagic");}
         boolean voidRay(){return type.equals("VoidRayMagic");}
         boolean voidCrush(){return type.equals("GravitonCrushMagic");}
         boolean voidWell(){return type.equals("GravityWellMagic");}
@@ -136,7 +138,7 @@ public enum GrimoireBursts implements AciApi.Adapter {
         boolean newLightningChant(){return halberd()||thunder();}
         boolean boundedDragonChant(){return newFireChant()||newLightningChant()||skyDrill();}
         int dragonCharge(){return lotus()?8:fireBall()?4:thunder()?16:skyDrill()?2097152:0;}
-        boolean exactDebit(){return soulZone()||sonic()||weather()||wrath()||sphere()||boundedDragonChant()||shadowStep()||whiteClaw();}
+        boolean exactDebit(){return zeroGravity()||crushing()||soulZone()||sonic()||weather()||wrath()||sphere()||boundedDragonChant()||shadowStep()||whiteClaw()||darkDragonCrash()||darkDragonGrief();}
         int fireMaxPulses(){return lotus()?5:4;}
         double fireLength(){return lotus()?16:10;}
         double fireHalf(){return lotus()?25:20;}
@@ -144,10 +146,12 @@ public enum GrimoireBursts implements AciApi.Adapter {
         float fireDamage(){return lotus()?140f:55f;}
 
         boolean lightningDragon(){return type.equals("LightningDragonRoarMagic")||newLightningChant();}
-        boolean shadowDragon(){return darkDragonRoar()||darkDragonWing()||darkDragonSlash();}
+        boolean shadowDragon(){return darkDragonRoar()||darkDragonWing()||darkDragonSlash()||darkDragonCrash()||darkDragonGrief();}
         boolean darkDragonRoar(){return type.equals("ShadowDragonRoarMagic");}
         boolean darkDragonWing(){return type.equals("ShadowDragonWingAttackMagic");}
         boolean darkDragonSlash(){return type.equals("ShadowDragonSlashMagic");}
+        boolean darkDragonCrash(){return type.equals("ShadowDragonCrashMagic");}
+        boolean darkDragonGrief(){return type.equals("ShadowDragonSacredGriefMagic");}
         boolean white(){return whiteRoar()||whiteNova()||whiteBreath()||whiteRay()||whiteClaw();}
         boolean whiteClaw(){return type.equals("WhiteDragonClawMagic");}
         boolean whiteRoar(){return type.equals("WhiteDragonRoarMagic");}
@@ -160,7 +164,8 @@ public enum GrimoireBursts implements AciApi.Adapter {
         boolean shadowStep(){return type.equals("ShadowStepMagic");}
         boolean shadow(){return tide()||shadowStep()||type.equals("ShadowSpikesMagic");}
         boolean tide(){return type.equals("UmbralTideMagic");}
-        boolean gravity(){return press()||graviton()||weightless()||type.equals("RepulseMagic");}
+        boolean gravity(){return crushing()||press()||graviton()||weightless()||type.equals("RepulseMagic");}
+        boolean crushing(){return type.equals("CrushingDomainMagic");}
         boolean weightless(){return type.equals("WeightlessZoneMagic");}
         boolean graviton(){return type.equals("GravitonBulletMagic");}
         boolean press(){return type.equals("GravityPressMagic");}
@@ -211,10 +216,11 @@ public enum GrimoireBursts implements AciApi.Adapter {
         Map.entry("wrath_of_the_gods",new Lane("WrathOfTheGods",30,30000,30,6.5,0,0)),
         Map.entry("zoltraak",new Lane("Zoltraak",8,3000,3,28,0,0)),
         Map.entry("gravity_press",new Lane("GravityPressMagic",10,1000,6,22,0,0)),
-        Map.entry("repulse",new Lane("RepulseMagic",0,800,8,5.5,0,0)),
+        Map.entry("repulse",new Lane("RepulseMagic",1,800,8,5.5,0,0)),
         Map.entry("graviton_bullet",new Lane("GravitonBulletMagic",10,1200,4,23,50,0)),
         Map.entry("weightless_zone",new Lane("WeightlessZoneMagic",30,16000,25,21,160,0)),
-        Map.entry("shadow_step",new Lane("ShadowStepMagic",0,1000,6,12,40,0)),
+        Map.entry("crushing_domain",new Lane("CrushingDomainMagic",60,70000,90,10,200,0)),
+        Map.entry("shadow_step",new Lane("ShadowStepMagic",1,1000,6,12,40,0)),
         Map.entry("shadow_spikes",new Lane("ShadowSpikesMagic",10,1200,6,9,0,0)),
         Map.entry("umbral_tide",new Lane("UmbralTideMagic",60,63000,90,24,200,0)),
         Map.entry("sea_of_foam",new Lane("SeaOfFoamMagic",50,49000,60,24,240,0)),
@@ -222,17 +228,19 @@ public enum GrimoireBursts implements AciApi.Adapter {
         Map.entry("bubble_shot",new Lane("BubbleShotMagic",10,800,3,24,44,0)),
         Map.entry("sky_drill",new Lane("SkyDrillMagic",40,78000,60,22,40,0)),
         Map.entry("sky_dragon_roar",new Lane("SkyDragonRoarMagic",10,12000,10,11,20,0)),
-        Map.entry("sky_dragon_wing_attack",new Lane("SkyDragonWingAttackMagic",0,1400,4,5.5,6,0)),
-        Map.entry("white_dragon_claw",new Lane("WhiteDragonClawMagic",0,1200,2,4.4,0,0)),
+        Map.entry("sky_dragon_wing_attack",new Lane("SkyDragonWingAttackMagic",1,1400,4,5.5,6,0)),
+        Map.entry("white_dragon_claw",new Lane("WhiteDragonClawMagic",1,1200,2,4.4,0,0)),
         Map.entry("white_dragon_roar",new Lane("WhiteDragonRoarMagic",20,14000,10,23,0,0)),
         Map.entry("white_dragon_holy_nova",new Lane("WhiteDragonHolyNovaMagic",10,9000,8,4.4,0,0)),
         Map.entry("white_dragon_holy_breath",new Lane("WhiteDragonHolyBreathMagic",15,10000,12,7.25,80,0)),
         Map.entry("white_dragon_holy_ray",new Lane("WhiteDragonHolyRayMagic",40,75000,60,24,40,0)),
         Map.entry("shadow_dragon_roar",new Lane("ShadowDragonRoarMagic",20,12000,10,9,40,0)),
-        Map.entry("shadow_dragon_wing_attack",new Lane("ShadowDragonWingAttackMagic",0,1000,2,3.5,0,0)),
-        Map.entry("shadow_dragon_slash",new Lane("ShadowDragonSlashMagic",0,1200,3,10,0,0)),
-        Map.entry("fire_dragon_wing_attack",new Lane("FireDragonWingAttackMagic",0,1400,4,4.5,6,0)),
-        Map.entry("raging_bolt",new Lane("RagingBoltMagic",0,18000,12,25,30,0)),
+        Map.entry("shadow_dragon_wing_attack",new Lane("ShadowDragonWingAttackMagic",1,1000,2,3.5,0,0)),
+        Map.entry("shadow_dragon_slash",new Lane("ShadowDragonSlashMagic",1,1200,3,10,0,0)),
+        Map.entry("shadow_dragon_crash",new Lane("ShadowDragonCrashMagic",10,15000,12,16,14,0)),
+        Map.entry("shadow_dragon_sacred_grief",new Lane("ShadowDragonSacredGriefMagic",40,75000,60,22,56,0)),
+        Map.entry("fire_dragon_wing_attack",new Lane("FireDragonWingAttackMagic",1,1400,4,4.5,6,0)),
+        Map.entry("raging_bolt",new Lane("RagingBoltMagic",1,18000,12,25,30,0)),
         Map.entry("fire_dragon_roar",new Lane("FireDragonRoarMagic",10,12000,10,9,40,0)),
         Map.entry("crimson_lotus_exploding_flame_blade",new Lane("CrimsonLotusFlameBladeMagic",40,75000,60,14,20,0)),
         Map.entry("fire_dragon_brilliant_flame",new Lane("FireDragonBrilliantFlameMagic",20,15000,12,24,32,0)),
@@ -248,9 +256,10 @@ public enum GrimoireBursts implements AciApi.Adapter {
         Map.entry("black_star",new Lane("BlackStarMagic",30,16000,15,22,60,0)),
         Map.entry("falling_heaven",new Lane("FallingHeavenMagic",100,80000,120,24,40,0)),
         Map.entry("seven_star_judgement",new Lane("SevenStarJudgementMagic",60,63000,60,23,48,0)),
-        Map.entry("starless_ray",new Lane("VoidRayMagic",3,8000,6,24,0,0)),
-        Map.entry("graviton_crush",new Lane("GravitonCrushMagic",2,6000,10,23,0,0)),
-        Map.entry("gravity_well",new Lane("GravityWellMagic",3,12000,15,24,80,0)));
+        Map.entry("starless_ray",new Lane("VoidRayMagic",60,8000,6,24,0,0)),
+        Map.entry("graviton_crush",new Lane("GravitonCrushMagic",40,6000,10,23,0,0)),
+        Map.entry("gravity_well",new Lane("GravityWellMagic",60,12000,15,24,80,0)),
+        Map.entry("zero_gravity",new Lane("ZeroGravityMagic",40,5000,12,8,0,0)));
     private static final Lane ZOLTRAAK_BARRAGE=new Lane("Zoltraak",8,4000,4,24,15,6);
     private static final Set<ResourceLocation> ZOMBIE_CASTS=Set.of(
         ResourceLocation.parse("tensura:fire_bolt"),ResourceLocation.parse("tensura:water_cutter"),
@@ -415,7 +424,8 @@ public enum GrimoireBursts implements AciApi.Adapter {
         boolean paying,paid,accepted,revoked,body,orbit,nestedJob,burnIssued;int jobs,roots,depth,strikes,launched,lines; boolean firingLine,gravityWork,gravityMoved; Vec3 anchor;
         GrimoireSeekers.Spec spec; PressureRecord zone; GravityProjectile graviton; Vec3 blastPoint; DamageSource firstGravity, secondGravity; ShadowMagic.Hit shadowHit; boolean shadowWork,bubbleImplode; BubbleMagic.Hit bubbleHit; int bubbleShots;
         StellarRecord stellarRecord; Vec3 stellarOrigin; DamageSource stellarSource;
-        GravityWellEntity voidWell; Vec3 voidAnchor; boolean voidClip;
+        GravityWellEntity voidWell; Vec3 voidAnchor; boolean voidClip; ScopedZeroGravity.Lift zeroLift;
+        ScopedCrushingGravity.Body crushingDomain;
         LavaRecord lavaRecord; long lavaTick=Long.MIN_VALUE;
         SkyStrikeRecord skyStrike;
         FireDragonBreath fireDragon; DragonSlayerKit.Striker dragonStriker; long dragonPulse=Long.MIN_VALUE;
@@ -424,7 +434,7 @@ public enum GrimoireBursts implements AciApi.Adapter {
         Object shadowAmbush;
         LightningDragonRecord lightningRecord;
         DamageSource fireSplitOne,fireSplitTwo;
-        DarkDragonRoar darkRoar; ShadowDragonMagic.Cast darkCast; MobEffectInstance darkBlind;
+        DarkDragonRoar darkRoar; ScopedShadowDragonCrash.Body darkCrash; ScopedShadowSacredGrief.Body darkGrief; ShadowDragonMagic.Cast darkCast; MobEffectInstance darkBlind;
         long darkPulse=Long.MIN_VALUE; Vec3 darkLanding; boolean darkMoved;
         DamageSource soulZoneSource; boolean danseSpentChecked,soulDeathQueued;
         Object resonance; DamageSource resonanceSource; boolean resonantBurst,shockNoted;
@@ -446,11 +456,11 @@ public enum GrimoireBursts implements AciApi.Adapter {
         }
     }
     private static final Map<LivingEntity,FireCharge> FIRE_CHARGES=new WeakHashMap<>();
-    private static boolean SKY_DRILL_USED;
+    private static boolean SKY_DRILL_USED, DARK_CRASH_USED, DARK_GRIEF_USED;
     private static final ThreadLocal<FireCharge> CHARGE_INPUT=new ThreadLocal<>();
     private static final Map<Mob,Frame> PENDING=new WeakHashMap<>();
     private static final Map<Mob,Long> NEXT=new WeakHashMap<>();
-    static boolean enabled(){return Settings.enabled&&Settings.verifiedDefaults&&(Settings.grimoireBursts||Settings.grimoireSeekers||Settings.grimoireScheduled||Settings.grimoirePressure||Settings.grimoireSoulZones||Settings.grimoireSonicMarks||Settings.grimoireWeather||Settings.grimoireWrath||Settings.grimoireFairySphere||Settings.grimoireBeams||Settings.grimoireBarrage||Settings.scopedGravityChants||Settings.scopedShadowChants||Settings.scopedShadowStep||Settings.scopedBubbleFields||Settings.scopedWhiteDragon||Settings.scopedWhiteClaw||Settings.scopedShadowDragon||Settings.scopedElementalDragon||Settings.scopedFireChants||Settings.scopedLightningChants||Settings.scopedVoidMagic||Settings.scopedStellar||Settings.scopedCrystals||Settings.scopedSkyStrikes||Settings.scopedSkyDrill||Settings.scopedGreatTomb||Settings.scopedElementalStrikes||Settings.scopedLavaFields)
+    static boolean enabled(){return Settings.enabled&&Settings.verifiedDefaults&&(Settings.grimoireBursts||Settings.grimoireSeekers||Settings.grimoireScheduled||Settings.grimoirePressure||Settings.grimoireSoulZones||Settings.grimoireSonicMarks||Settings.grimoireWeather||Settings.grimoireWrath||Settings.grimoireFairySphere||Settings.grimoireBeams||Settings.grimoireBarrage||Settings.scopedGravityChants||Settings.scopedCrushingDomain||Settings.scopedShadowChants||Settings.scopedShadowStep||Settings.scopedBubbleFields||Settings.scopedWhiteDragon||Settings.scopedWhiteClaw||Settings.scopedShadowDragon||Settings.scopedShadowDragonCrash||Settings.scopedShadowSacredGrief||Settings.scopedElementalDragon||Settings.scopedFireChants||Settings.scopedLightningChants||Settings.scopedVoidMagic||Settings.scopedZeroGravity||Settings.scopedStellar||Settings.scopedCrystals||Settings.scopedSkyStrikes||Settings.scopedSkyDrill||Settings.scopedGreatTomb||Settings.scopedElementalStrikes||Settings.scopedLavaFields)
         &&Settings.nightmaresMagic&&!Settings.legacyNativeAdapters&&Profile.MATCH&&StockCastOwnership.pinnedPair();}
     private static Lane route(ManasSkillInstance i,int mode){
         var id=i==null?null:i.getSkillId();
@@ -461,7 +471,7 @@ public enum GrimoireBursts implements AciApi.Adapter {
             if(i.getModes()!=2)return null;
             return mode==0&&Settings.grimoireBeams?r:mode==1&&Settings.grimoireBarrage?ZOLTRAAK_BARRAGE:null;
         }
-        return mode==0&&i.getModes()==1&&(r.gravity()?Settings.scopedGravityChants:r.shadowStep()?Settings.scopedShadowStep:r.shadow()?Settings.scopedShadowChants:r.bubble()?Settings.scopedBubbleFields:r.whiteClaw()?Settings.scopedWhiteClaw&&VerifiedLanes.pinnedCore():r.white()?Settings.scopedWhiteDragon:r.shadowDragon()?Settings.scopedShadowDragon:r.newFireChant()?Settings.scopedFireChants:r.newLightningChant()?Settings.scopedLightningChants:r.elementalDragon()?Settings.scopedElementalDragon:r.voidMagic()?Settings.scopedVoidMagic:r.stellar()!=0?Settings.scopedStellar:r.crystal()?Settings.scopedCrystals:r.skyStrike()?(r.skyDrill()?Settings.scopedSkyDrill&&VerifiedLanes.pinnedCore():Settings.scopedSkyStrikes):r.extraDragon()?Settings.scopedElementalStrikes:r.tomb()?Settings.scopedGreatTomb:r.lava()?Settings.scopedLavaFields:r.sphere()?Settings.grimoireFairySphere&&VerifiedLanes.pinnedCore():r.wrath()?Settings.grimoireWrath&&VerifiedLanes.pinnedCore():r.weather()?Settings.grimoireWeather&&VerifiedLanes.pinnedCore():r.sonic()?Settings.grimoireSonicMarks&&VerifiedLanes.pinnedCore():r.soulZone()?Settings.grimoireSoulZones&&VerifiedLanes.pinnedCore():r.zone()?Settings.grimoirePressure:r.grounded()?Settings.grimoireScheduled
+        return mode==0&&i.getModes()==1&&(r.crushing()?Settings.scopedCrushingDomain&&VerifiedLanes.pinnedCore():r.gravity()?Settings.scopedGravityChants:r.shadowStep()?Settings.scopedShadowStep:r.shadow()?Settings.scopedShadowChants:r.bubble()?Settings.scopedBubbleFields:r.whiteClaw()?Settings.scopedWhiteClaw&&VerifiedLanes.pinnedCore():r.white()?Settings.scopedWhiteDragon:r.darkDragonCrash()?Settings.scopedShadowDragonCrash&&VerifiedLanes.pinnedCore():r.darkDragonGrief()?Settings.scopedShadowSacredGrief&&VerifiedLanes.pinnedCore():r.shadowDragon()?Settings.scopedShadowDragon:r.newFireChant()?Settings.scopedFireChants:r.newLightningChant()?Settings.scopedLightningChants:r.elementalDragon()?Settings.scopedElementalDragon:r.zeroGravity()?Settings.scopedZeroGravity&&VerifiedLanes.pinnedCore():r.voidMagic()?Settings.scopedVoidMagic:r.stellar()!=0?Settings.scopedStellar:r.crystal()?Settings.scopedCrystals:r.skyStrike()?(r.skyDrill()?Settings.scopedSkyDrill&&VerifiedLanes.pinnedCore():Settings.scopedSkyStrikes):r.extraDragon()?Settings.scopedElementalStrikes:r.tomb()?Settings.scopedGreatTomb:r.lava()?Settings.scopedLavaFields:r.sphere()?Settings.grimoireFairySphere&&VerifiedLanes.pinnedCore():r.wrath()?Settings.grimoireWrath&&VerifiedLanes.pinnedCore():r.weather()?Settings.grimoireWeather&&VerifiedLanes.pinnedCore():r.sonic()?Settings.grimoireSonicMarks&&VerifiedLanes.pinnedCore():r.soulZone()?Settings.grimoireSoulZones&&VerifiedLanes.pinnedCore():r.zone()?Settings.grimoirePressure:r.grounded()?Settings.grimoireScheduled
                      :r.seekers()!=0?Settings.grimoireSeekers:Settings.grimoireBursts)?r:null;
     }
     static List<AciApi.Adapter> adapters(ManasSkillInstance i){
@@ -555,6 +565,10 @@ public enum GrimoireBursts implements AciApi.Adapter {
                 yield q.castTime==2&&q.magiculeCost==6000&&q.cooldown==10&&q.range==28&&q.radius==7
                     &&q.damage==40&&q.damageMastered==80&&q.pinDuration==4&&q.pinLevel==1;
             }
+            case "ZeroGravityMagic" -> {
+                var q=NightmareVoidMagicConfig.get().ZeroGravity;
+                yield q.castTime==2&&q.magiculeCost==5000&&q.cooldown==12&&q.radius==10F&&q.duration==3&&q.slamDamageMastered==50F;
+            }
             case "GravityWellMagic" -> {
                 var q=NightmareVoidMagicConfig.get().GravityWell;
                 yield q.castTime==3&&q.magiculeCost==12000&&q.cooldown==15&&q.range==30&&q.radius==9
@@ -599,6 +613,8 @@ public enum GrimoireBursts implements AciApi.Adapter {
                 yield q.castTicks==10&&q.magiculeCost==14000&&q.cooldown==10&&q.range==25&&q.hitRadius==1
                     &&q.damage==250&&q.chainRange==6&&q.chainTargets==2&&q.chainDamage==125&&q.beamTicks==12;
             }
+            case "ShadowDragonCrashMagic" -> ScopedShadowDragonCrash.config();
+            case "ShadowDragonSacredGriefMagic" -> ScopedShadowSacredGrief.config();
             case "ShadowDragonRoarMagic" -> {
                 var q=NightmareShadowDragonMagicConfig.get().ShadowDragonRoar;
                 yield q.castTicks==20&&q.magiculeCost==12000&&q.cooldown==10&&q.length==10&&q.coneAngle==20
@@ -683,6 +699,11 @@ public enum GrimoireBursts implements AciApi.Adapter {
                     &&q.damagePerSecond==32&&q.slownessAmplifier==2&&q.blindnessTicks==40&&q.lashIntervalTicks==20
                     &&q.lashDamage==48&&q.sinkPull==.12;
             }
+            case "CrushingDomainMagic" -> {
+                var g=NightmareGravityMagicConfig.get().CrushingDomain;
+                yield g!=null&&g.castTicks==60&&g.magiculeCost==70000&&g.cooldown==90&&g.radius==12D&&g.durationTicks==200
+                    &&g.damagePerSecond==40F&&g.slownessAmplifier==3&&g.downwardSpeed==.8D&&g.bossPinTicks==60;
+            }
             case "WeightlessZoneMagic" -> {
                 var g=NightmareGravityMagicConfig.get().WeightlessZone;
                 yield g.castTicks==30&&g.magiculeCost==16000&&g.cooldown==25&&g.aimRange==24
@@ -750,6 +771,9 @@ public enum GrimoireBursts implements AciApi.Adapter {
         return r!=null&&live(a,t,i,r,w,r.range);
     }
     private static boolean live(Mob a,Mob t,ManasSkillInstance i,Lane r,ServerLevel w,double range){
+        return live(a,t,i,r,w,range,false);
+    }
+    private static boolean live(Mob a,Mob t,ManasSkillInstance i,Lane r,ServerLevel w,double range,boolean retainNativeMastery){
         if(r==null||route(i,r.mode())!=r||!config(r)||a.getClass()!=(r.danse()?Zombie.class:GoblinEntity.class)
             ||t.getClass()!=(r.danse()?GoblinEntity.class:(r.type.equals("ChaosStorm")||r.zero())?Skeleton.class:Zombie.class)
             ||a.level()!=w||t.level()!=w||!w.getServer().isSameThread()||w.getEntity(a.getUUID())!=a||w.getEntity(t.getUUID())!=t
@@ -761,7 +785,7 @@ public enum GrimoireBursts implements AciApi.Adapter {
             ||!NativeOwnership.confirmedUnowned(a)||!NativeOwnership.confirmedUnowned(t)||!NativeOwnership.singleOwnerLane(a,t,null)
             ||Grimoire.isThrall(a)||Grimoire.isThrall(t)||SerpentLance.summoned(a)||SerpentLance.summoned(t)
             ||i.isTemporarySkill()||i.shouldRemove()||i.isSubInstance()||i.getMastery()<0
-            ||i.isToggled()||i.isMastered(a)||!i.canInteractSkill(a))return false;
+            ||i.isToggled()||i.isMastered(a)&&!retainNativeMastery||!i.canInteractSkill(a))return false;
         var storage=SkillAPI.getSkillsFrom(a);return storage!=null&&storage.getSkill(i.getSkillId()).orElse(null)==i;
     }
     private static boolean boundedGround(ServerLevel w,Vec3 p,double radius){
@@ -802,7 +826,7 @@ public enum GrimoireBursts implements AciApi.Adapter {
     }
     static boolean busy(Mob a){
         var f=PENDING.get(a);if(f==null)return false;
-        if(f.revoked||!live(a,f.foe,f.skill,f.lane,f.world)){PENDING.remove(a);f.revoked=true;return false;}
+        if(f.revoked||!live(a,f.foe,f.skill,f.lane,f.world,f.lane.range,f.lane.darkDragonCrash()||f.lane.darkDragonGrief())){PENDING.remove(a);f.revoked=true;return false;}
         if(f.world.getGameTime()-f.born>f.lane.span+4){
             PENDING.remove(a);if(!f.lane.swarm())f.revoked=true;return false;
         }
@@ -865,14 +889,16 @@ public enum GrimoireBursts implements AciApi.Adapter {
         try{
             original.run();
             f.accepted=f.paid&&f.body&&i.onCoolDown(mode)
-                &&(!f.lane.boundedDragonChant()||i.getCoolDown(mode)==f.lane.cooldown)
+                &&(!(f.lane.boundedDragonChant()||f.lane.darkDragonCrash()||f.lane.darkDragonGrief())||i.getCoolDown(mode)==f.lane.cooldown)
+                &&(!f.lane.zeroGravity()||f.zeroLift!=null&&i.getCoolDown(mode)==12)
                 &&(!f.lane.whiteClaw()||i.getCoolDown(mode)==2&&(f.whiteClawLethal||f.whiteClaw!=null))
                 &&(f.charge==null||f.chargeStopped)
-                &&(f.lane.shadowStep()?f.shadowStepped&&i.getCoolDown(mode)==6:f.lane.sphere()?f.sphere!=null:f.lane.lava()?f.lavaRecord!=null:f.lane.portableStrike()?f.skyStrike!=null:f.lane.delayedBurstKind()!=0?f.stellarRecord!=null:f.lane.voidWell()?f.voidWell!=null:f.lane.resonance()?f.resonance!=null:f.lane.rain()?f.rain!=null:f.lane.newLightningChant()?f.lightningRecord!=null:f.lane.fireBall()?f.fireBall!=null:f.lane.fireDragon()?f.fireDragon!=null:f.lane.darkDragonRoar()?f.darkRoar!=null:f.lane.darkDragonSlash()?f.darkMoved&&f.strikes==1:f.lane.whiteBreath()?f.whiteBreath!=null:f.lane.whiteRay()?f.whiteRay!=null:(f.lane.zone()||f.lane.weightless()||f.lane.tide()||f.lane.bubble()&&!f.lane.bubbleShot())?f.zone!=null:f.lane.bubbleShot()?f.bubbleShots==6:f.lane.graviton()?f.graviton!=null:f.lane.seekers()>0?(f.lane.orbit()?f.orbit:f.launched==f.lane.seekers()):(f.lane.jobs==0?f.strikes==1:f.roots==f.lane.rootJobs()));
-            if(f.accepted&&(f.lane.jobs>0||f.lane.seekers()>0||f.lane.zone()||f.lane.graviton()||f.lane.weightless()||f.lane.tide()||f.lane.bubble()||f.lane.whiteBreath()||f.lane.whiteRay()||f.lane.darkDragonRoar()||f.lane.fireDragon()||f.lane.newLightningChant()||f.lane.voidWell()||f.lane.delayedBurstKind()!=0||f.lane.portableStrike()||f.lane.lava()||f.lane.resonance()||f.lane.rain()||f.lane.sphere()||f.lane.shadowStep()&&f.shadowAmbush!=null))PENDING.put(a,f);
+                &&(f.lane.crushing()?f.crushingDomain!=null&&i.getCoolDown(mode)==90:f.lane.shadowStep()?f.shadowStepped&&i.getCoolDown(mode)==6:f.lane.sphere()?f.sphere!=null:f.lane.lava()?f.lavaRecord!=null:f.lane.portableStrike()?f.skyStrike!=null:f.lane.delayedBurstKind()!=0?f.stellarRecord!=null:f.lane.voidWell()?f.voidWell!=null:f.lane.resonance()?f.resonance!=null:f.lane.rain()?f.rain!=null:f.lane.newLightningChant()?f.lightningRecord!=null:f.lane.fireBall()?f.fireBall!=null:f.lane.fireDragon()?f.fireDragon!=null:f.lane.darkDragonCrash()?!f.revoked&&ScopedShadowDragonCrash.started(f.darkCrash):f.lane.darkDragonGrief()?!f.revoked&&f.darkGrief!=null:f.lane.darkDragonRoar()?f.darkRoar!=null:f.lane.darkDragonSlash()?f.darkMoved&&f.strikes==1:f.lane.whiteBreath()?f.whiteBreath!=null:f.lane.whiteRay()?f.whiteRay!=null:(f.lane.zone()||f.lane.weightless()||f.lane.tide()||f.lane.bubble()&&!f.lane.bubbleShot())?f.zone!=null:f.lane.bubbleShot()?f.bubbleShots==6:f.lane.graviton()?f.graviton!=null:f.lane.seekers()>0?(f.lane.orbit()?f.orbit:f.launched==f.lane.seekers()):(f.lane.jobs==0?f.strikes==1:f.roots==f.lane.rootJobs()));
+            if(f.accepted&&(f.lane.jobs>0||f.lane.seekers()>0||f.lane.zone()||f.lane.graviton()||f.lane.weightless()||f.lane.crushing()||f.lane.tide()||f.lane.bubble()||f.lane.whiteBreath()||f.lane.whiteRay()||f.lane.darkDragonRoar()||f.lane.darkDragonCrash()||f.lane.darkDragonGrief()||f.lane.fireDragon()||f.lane.newLightningChant()||f.lane.voidWell()||f.lane.delayedBurstKind()!=0||f.lane.portableStrike()||f.lane.lava()||f.lane.resonance()||f.lane.rain()||f.lane.sphere()||f.lane.shadowStep()&&f.shadowAmbush!=null))PENDING.put(a,f);
             return f.accepted;
         } catch(ProfileChanged declined){return false;} finally{
             ACTIVE.remove();
+            if(f.zeroLift!=null)ScopedZeroGravity.end(f.zeroLift,f.accepted);
             if(!f.accepted){f.revoked=true;if(f.paid)NEXT.put(a,w.getGameTime()+20L*f.lane.cooldown);}
         }
     }
@@ -929,7 +955,9 @@ public enum GrimoireBursts implements AciApi.Adapter {
         if(f.lane.shadowDragon()&&(!darkDragonOpportunity(w,f.actor,f.foe,f.lane)||!darkDragonAim(w,f.actor,f.foe,f.lane)))return;
         if(f.lane.white()&&(!whiteOpportunity(w,f.actor,f.foe,f.lane)||!whiteAim(f.actor,f.foe,f.lane)))return;
         f.body=true;
-        original.run();
+        if(!f.lane.darkDragonCrash()){original.run();return;}
+        try{original.run();}
+        catch(ProfileChanged changed){f.body=false;f.revoked=true;} // Let native Manas finish its held-input cleanup.
     }
     public interface SphereRecord{
         Frame aci$sphereScope();void aci$sphereScope(Frame frame);
@@ -1057,6 +1085,8 @@ public enum GrimoireBursts implements AciApi.Adapter {
     }
     static void stopped(net.neoforged.neoforge.event.server.ServerStoppedEvent e){
         if(SKY_DRILL_USED)ScopedSkyDrill.stopped(e.getServer());
+        if(DARK_CRASH_USED)ScopedShadowDragonCrash.stopped(e.getServer());
+        if(DARK_GRIEF_USED)ScopedShadowSacredGrief.stopped(e.getServer());
         cancelCharges(q->q.world.getServer()==e.getServer());
         PENDING.values().removeIf(f->{if(f.world.getServer()!=e.getServer())return false;f.revoked=true;return true;});
         NEXT.keySet().removeIf(a->a.level().getServer()==e.getServer());
@@ -1758,6 +1788,7 @@ public enum GrimoireBursts implements AciApi.Adapter {
     }
     private static boolean voidOpportunity(ServerLevel w,Mob a,Mob t,Lane r){
         if(!r.voidMagic())return true;
+        if(r.zeroGravity())return ScopedZeroGravity.ready(w,a,t);
         if(t.isPassenger()||t.isVehicle()||a.distanceToSqr(t)<16
             ||!boundedGround(w,t.position(),r.voidRay()?4:10))return false;
         if(r.voidRay())return true;
@@ -1767,6 +1798,7 @@ public enum GrimoireBursts implements AciApi.Adapter {
         return w.getEntitiesOfClass(GravityWellEntity.class,t.getBoundingBox().inflate(18,5,18),Entity::isAlive).isEmpty();
     }
     private static boolean voidAim(ServerLevel w,Mob a,Mob t,Lane r){
+        if(r.zeroGravity())return ScopedZeroGravity.ready(w,a,t);
         var nativeTarget=ObjectSelectionHelper.getTargetingEntity(LivingEntity.class,a,r.voidReach(),1,true,true,true);
         if(nativeTarget!=null&&nativeTarget!=t)return false;
         if(!r.voidRay())return true;
@@ -1783,7 +1815,14 @@ public enum GrimoireBursts implements AciApi.Adapter {
         if(!f.lane.voidMagic()||f.world!=w||f.skill!=i||mode!=0)return false;
         final boolean[] ok={false};
         body(w,i,a,mode,()->ok[0]=stock.getAsBoolean());
-        return ok[0];
+        return ok[0]&&(!f.lane.zeroGravity()||f.zeroLift!=null);
+    }
+    public static void zeroGravity(ServerLevel w,LivingEntity a,Vec3 center,float radius,int duration,float slam,Runnable stock){
+        var f=ACTIVE.get();
+        if(f==null||f.actor!=a){ScopedZeroGravity.unmarked(stock);return;}
+        if(!f.lane.zeroGravity()||w!=f.world|| !authority(f)||f.zeroLift!=null||f.strikes!=0)return;
+        f.zeroLift=ScopedZeroGravity.begin(w,f.actor,f.foe,f.skill,center,radius,duration,slam,()->authority(f),stock);
+        if(f.zeroLift!=null)f.strikes++;
     }
     public static Vec3 voidPoint(LivingEntity a,double range,Supplier<Vec3> stock){
         var f=ACTIVE.get();if(f==null||f.actor!=a||!f.lane.voidMagic())return stock.get();
@@ -2029,9 +2068,15 @@ public enum GrimoireBursts implements AciApi.Adapter {
     private static Lane selectedNativeChant(ManasSkillInstance i){
         var id=i==null?null:i.getSkillId();
         var r=id==null||!"trnightmare".equals(id.getNamespace())?null:LANES.get(id.getPath());
-        return r!=null&&r.boundedDragonChant()?r:null;
+        return r!=null&&(r.boundedDragonChant()||r.darkDragonCrash()||r.darkDragonGrief())?r:null;
     }
     static boolean scopedDragonChant(ManasSkillInstance i){return selectedNativeChant(i)!=null;}
+    static boolean exclusiveDarkCrash(ManasSkillInstance i){var r=route(i,0);return r!=null&&(r.darkDragonCrash()||r.darkDragonGrief());}
+    static boolean darkCrashBusy(Mob a){
+        if(DARK_CRASH_USED&&ScopedShadowDragonCrash.busy(a))return true;
+        var f=DARK_GRIEF_USED?PENDING.get(a):null;
+        return f!=null&&f.lane.darkDragonGrief()&&ScopedShadowSacredGrief.running(f.darkGrief);
+    }
     static boolean exclusiveWhiteClaw(ManasSkillInstance i){var r=route(i,0);return r!=null&&r.whiteClaw();}
     static boolean exclusiveShadowStep(ManasSkillInstance i){var r=route(i,0);return r!=null&&r.shadowStep();}
     static boolean chargedDragonChant(ManasSkillInstance i){
@@ -2390,6 +2435,8 @@ public enum GrimoireBursts implements AciApi.Adapter {
     }
     private static boolean darkDragonOpportunity(ServerLevel w,Mob a,Mob t,Lane r){
         if(!r.shadowDragon())return true;
+        if(r.darkDragonCrash())return darkDragonClean(a)&&ScopedShadowDragonCrash.opportunity(w,a,t);
+        if(r.darkDragonGrief())return darkDragonClean(a)&&ScopedShadowSacredGrief.opportunity(w,a,t);
         if(!darkDragonClean(a)||t.isPassenger()||t.isVehicle()||!boundedGround(w,a.position(),r.darkDragonWing()?6:14))return false;
         if(r.darkDragonRoar())return a.distanceToSqr(t)>=9&&!t.hasEffect(MobEffects.BLINDNESS)&&darkRoarVacant(w,a,t);
         if(r.darkDragonSlash())return a.distanceToSqr(t)>=16&&a.onGround()&&t.onGround()&&!a.isInLiquid()&&!t.isInLiquid()
@@ -2398,6 +2445,8 @@ public enum GrimoireBursts implements AciApi.Adapter {
     }
     private static boolean darkDragonAim(ServerLevel w,Mob actor,Mob t,Lane r){
         if(r.darkDragonRoar())return SteelMagic.inCone(t,actor.getEyePosition().add(0,-.15,0),actor.getLookAngle().normalize(),10,20);
+        if(r.darkDragonCrash())return WoodMagic.aimTarget(actor,ScopedShadowDragonCrash.RAY)==t;
+        if(r.darkDragonGrief())return WoodMagic.aimTarget(actor,ScopedShadowSacredGrief.RAY)==t;
         if(!r.darkDragonSlash())return true;
         if(WoodMagic.aimTarget(actor,12)!=t)return false;
         return darkLanding(w,actor,t,ShadowDragonMagic.slashSpot(w,actor,t));
@@ -2415,6 +2464,71 @@ public enum GrimoireBursts implements AciApi.Adapter {
     }
     private static boolean exactDarkDragon(Frame f,ShadowDragonMagic.Cast c){
         return c!=null&&c.caster()==f.actor&&c.magic()==f.skill.getSkill()&&c.instance()==f.skill&&c.mode()==0;
+    }
+    static boolean darkGriefLaunching(Frame f){
+        return ACTIVE.get()==f&&f.lane.darkDragonGrief()&&authority(f)&&darkDragonClean(f.actor);
+    }
+    static boolean darkGriefInFlight(Frame f,ScopedShadowSacredGrief.Body b){
+        return f!=null&&f.accepted&&!f.revoked&&f.lane.darkDragonGrief()&&f.darkGrief==b&&f.darkCast==b.aci$cast()
+            &&PENDING.get(f.actor)==f&&exactDarkDragon(f,b.aci$cast())&&darkDragonClean(f.actor)
+            &&live(f.actor,f.foe,f.skill,f.lane,f.world,f.lane.range,true);
+    }
+    public static LivingEntity darkGriefAim(LivingEntity a,double reach,Supplier<LivingEntity> stock){
+        var f=ACTIVE.get();if(f==null||f.actor!=a||!f.lane.darkDragonGrief())return stock.get();
+        return reach==ScopedShadowSacredGrief.RAY&&live(f.actor,f.foe,f.skill,f.lane,f.world)
+            &&ScopedShadowSacredGrief.opportunity(f.world,f.actor,f.foe)&&stock.get()==f.foe?f.foe:null;
+    }
+    public static boolean darkGriefStart(ServerLevel w,ShadowDragonMagic.Cast c,LivingEntity t,float d,float fin,long seed,BooleanSupplier stock){
+        var f=ACTIVE.get();if(f==null||f.actor!=c.caster()||!f.lane.darkDragonGrief())return stock.getAsBoolean();
+        if(w!=f.world||!exactDarkDragon(f,c)||t!=f.foe||d!=100F||fin!=320F||!darkGriefLaunching(f)
+            ||f.darkGrief!=null||f.darkCast!=null)return false;
+        f.darkCast=c;
+        boolean accepted=ScopedShadowSacredGrief.start(f,c,seed,stock);
+        if(accepted)DARK_GRIEF_USED=true;
+        return accepted;
+    }
+    public static LivingEntity darkCrashAim(LivingEntity a,double reach,Supplier<LivingEntity> stock){
+        var f=ACTIVE.get();if(f==null||f.actor!=a||!f.lane.darkDragonCrash())return stock.get();
+        return reach==ScopedShadowDragonCrash.RAY&&live(f.actor,f.foe,f.skill,f.lane,f.world)
+            &&ScopedShadowDragonCrash.opportunity(f.world,f.actor,f.foe)&&stock.get()==f.foe?f.foe:null;
+    }
+    public static boolean darkCrashStarting(ShadowDragonMagic.Cast c){
+        var f=ACTIVE.get();
+        return f!=null&&f.actor==c.caster()&&f.lane.darkDragonCrash();
+    }
+    public static void darkCrashPreflight(ServerLevel w,ShadowDragonMagic.Cast c,LivingEntity victim,float hit,float splash){
+        if(!darkCrashStarting(c))return;
+        var f=ACTIVE.get();
+        if(!exactDarkDragon(f,c)||w!=f.world||victim!=f.foe||hit!=230f||splash!=80f||!authority(f)
+            ||!darkDragonClean(f.actor)||!ScopedShadowDragonCrash.opportunity(w,f.actor,f.foe))throw new ProfileChanged();
+    }
+    public static boolean admitDarkCrash(List<?> queue,Object raw,ServerLevel w,ShadowDragonMagic.Cast c,
+                                         LivingEntity victim,float hit,float splash,BooleanSupplier stock){
+        if(!darkCrashStarting(c))return stock.getAsBoolean();
+        darkCrashPreflight(w,c,victim,hit,splash);
+        var f=ACTIVE.get();
+        if(queue!=dev.tensura.aci.mixin.ScopedShadowDragonCrashQueue.aci$crashes()
+            ||!(raw instanceof ScopedShadowDragonCrash.Body b)||!ScopedShadowDragonCrash.attach(f,b,c,stock))
+            throw new ProfileChanged();
+        f.darkCast=c;DARK_CRASH_USED=true;return true;
+    }
+    public static Object darkCrashStartFall(Map<?,?> stock,ShadowDragonMagic.Cast c,Object key,Object expiry,
+                                            Function<Map<?,?>,Object> put){
+        if(!darkCrashStarting(c))return put.apply(stock);
+        var f=ACTIVE.get();
+        if(!authority(f)||f.darkCast!=c||f.darkCrash==null)throw new ProfileChanged();
+        Object old=ScopedShadowDragonCrash.fallWrite(f.darkCrash,key,expiry,false,put);
+        if(!ScopedShadowDragonCrash.started(f.darkCrash))throw new ProfileChanged();
+        return old;
+    }
+    static boolean darkCrashInFlight(Frame f,ScopedShadowDragonCrash.Body b){
+        return f!=null&&f.accepted&&!f.revoked&&f.lane.darkDragonCrash()&&f.darkCrash==b&&f.darkCast==b.aci$cast()
+            &&PENDING.get(f.actor)==f&&exactDarkDragon(f,b.aci$cast())&&darkDragonClean(f.actor)
+            &&live(f.actor,f.foe,f.skill,f.lane,f.world,f.lane.range,true);
+    }
+    static boolean darkCrashFallEnabled(Frame f){
+        return f!=null&&f.accepted&&f.lane.darkDragonCrash()&&route(f.skill,0)==f.lane&&config(f.lane)
+            &&darkDragonClean(f.actor);
     }
     public static LivingEntity darkSlashAim(LivingEntity a,double dist,Supplier<LivingEntity> nativeAim){
         var f=ACTIVE.get();if(f==null||f.actor!=a||!f.lane.darkDragonSlash())return nativeAim.get();
@@ -2477,7 +2591,9 @@ public enum GrimoireBursts implements AciApi.Adapter {
             ||q==null&&(f.lane.darkDragonRoar()||f.strikes!=0)||q!=null&&(parent!=null||!darkRoarLive(q,f)||f.darkPulse==f.world.getGameTime())
             ||f.lane.darkDragonSlash()&&!f.darkMoved||reset!=(q!=null)||n!=(q!=null?55f:f.lane.darkDragonSlash()?110f:75f))return false;
         f.darkCast=c;f.darkPulse=f.world.getGameTime();f.strikes++;f.shadowWork=true;ACTIVE.set(f);
-        try{return stock.getAsBoolean();}finally{f.shadowWork=false;if(parent==null)ACTIVE.remove();}
+        try{return f.lane.darkDragonWing()?ScopedCompanionDragonForce.contact(f.actor,f.foe,f.skill,c,false,
+            ()->ACTIVE.get()==f&&authority(f)&&f.darkCast==c&&f.strikes==1,stock):stock.getAsBoolean();}
+        finally{f.shadowWork=false;if(parent==null)ACTIVE.remove();}
     }
     public static boolean darkDragonBlind(Object record,LivingEntity t,MobEffectInstance e,Entity origin,BooleanSupplier stock){
         var q=record instanceof DarkDragonRoar s?s:null;var f=q==null?null:q.aci$darkDragon();
@@ -2728,7 +2844,8 @@ public enum GrimoireBursts implements AciApi.Adapter {
         f.whiteCast=c;f.whiteLast=f.world.getGameTime();f.strikes++;f.shadowWork=true;
         ACTIVE.set(f);
         try{
-            boolean hit=stock.getAsBoolean();
+            boolean hit=f.lane.whiteRoar()?ScopedCompanionDragonForce.contact(f.actor,f.foe,f.skill,c,true,
+                ()->ACTIVE.get()==f&&authority(f)&&f.whiteCast==c&&f.strikes==1,stock):stock.getAsBoolean();
             if(f.lane.whiteClaw()&&hit&&!t.isAlive())f.whiteClawLethal=true;
             return hit;
         }finally{f.shadowWork=false;if(parent==null)ACTIVE.remove();}
@@ -2999,9 +3116,26 @@ public enum GrimoireBursts implements AciApi.Adapter {
         return f==null||target==f.foe&&tideLive(f)&&Double.isFinite(x+y+z)&&Math.abs(x)<=3&&Math.abs(y)<=3&&Math.abs(z)<=3;
     }
     public static boolean shadowTideMark(Frame f,LivingEntity target){return f==null||target==f.foe&&tideLive(f);}
+    static RuntimeException refuseCrushing(){return new ProfileChanged();}
+    static Frame crushingFrame(LivingEntity a){
+        var f=ACTIVE.get();return f!=null&&f.actor==a&&f.lane.crushing()?f:null;
+    }
+    static boolean crushingCommit(Frame f,DamageSource src){
+        return crushingFrame(f.actor)==f&&f.crushingDomain==null&&authority(f)&&source(f,src)&&
+            gravityOpportunity(f.world,f.actor,f.foe,f.lane);
+    }
+    static boolean crushingLive(Frame f){
+        return f.accepted&&PENDING.get(f.actor)==f&&authority(f)&&!f.foe.isInLiquid()
+            &&!f.foe.isPassenger()&&!f.foe.isVehicle()&&boundedGround(f.world,f.actor.position(),13)
+            &&boundedGround(f.world,f.foe.position(),3);
+    }
     private static boolean gravityOpportunity(ServerLevel w,Mob a,Mob target,Lane r){
         if(!r.gravity())return true;
         if(target.isPassenger()||target.isVehicle()||target.isInWaterOrBubble()||target.isInLava())return false;
+        if(r.crushing()){
+            return a.onGround()&&target.onGround()&&target.distanceToSqr(a)<=100&&boundedGround(w,a.position(),13)
+                &&!target.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)&&ScopedCrushingGravity.vacant(a,target);
+        }
         if(r.graviton()){
             if(a.distanceToSqr(target)<16||!boundedGround(w,a.position(),32))return false;
             return ScopedGravityChantsBulletState.aci$bullets().stream().noneMatch(
@@ -3274,6 +3408,7 @@ public enum GrimoireBursts implements AciApi.Adapter {
             &&(q.world.getGameTime()-q.born>q.lane.windup+3||!live(q.actor,q.foe,q.skill,q.lane,q.world)));
         ScopedGoldDevil.post(e.getServer());
         soulCredits(e.getServer());sonicSweep(e.getServer());swarmSweep(e.getServer());if(SKY_DRILL_USED)ScopedSkyDrill.tick(e.getServer());
+        if(DARK_CRASH_USED)ScopedShadowDragonCrash.tick(e.getServer());
         WHITE_CLAWS.removeIf(f->{
             if(f.world.getServer()!=e.getServer()||whiteClawRemains(f.whiteClaw,f))return false;
             f.revoked=true;return true;

@@ -15,6 +15,7 @@ import io.github.manasmods.tensura.util.EnergyHelper;
 import java.lang.reflect.Method;
 import java.util.*;
 import java.util.function.*;
+import dev.tensura.aci.mixin.ScopedNativePegasusContactFrame;
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -59,8 +60,8 @@ public enum ScopedCrimsonThorns implements AciApi.Adapter {
                 &&m.getDefaultCastTime()==HOLD&&m.getCastingTime(i,a)==HOLD&&m.getMagiculeCost(a,i,0)==MP&&m.getAuraCost(a,i,0)==0;
         }catch(RuntimeException|LinkageError unavailable){return false;}
     }
-    private static boolean unbound(LivingEntity a){
-        try{return !BloodRite.crowned(a)&&!BloodRite.puppeted(a)&&Profile.PACT.invoke(null,a)==null;}
+    static boolean unbound(LivingEntity a,boolean ours){
+        try{return (!BloodRite.crowned(a)||ours)&&!BloodRite.puppeted(a)&&Profile.PACT.invoke(null,a)==null;}
         catch(ReflectiveOperationException|RuntimeException|LinkageError e){return false;}
     }
     private static boolean worlds(ServerLevel w,AABB box){
@@ -68,7 +69,12 @@ public enum ScopedCrimsonThorns implements AciApi.Adapter {
             BlockPos.containing(box.maxX,box.maxY,box.maxZ));
     }
     private static boolean pair(Mob a,LivingEntity target,ManasSkillInstance i){
-        if(adapter(i)!=INPUT||a.getClass()!=GoblinEntity.class||target==null||target.getClass()!=Zombie.class||!(target instanceof Mob t)
+        return pair(a,target,i,false);
+    }
+    private static boolean pair(Mob a,LivingEntity target,ManasSkillInstance i,boolean preview){
+        boolean ours=ScopedHaemalCrown.follows(a,target,i)||ScopedHaemalCrown.paidFollows(a,target,i);
+        if(adapter(i)!=INPUT||((preview||ours)?!ScopedHaemalCrown.actorShape(a):a.getClass()!=GoblinEntity.class)||!(target instanceof Mob t)
+            ||target.getClass()!=((preview||ours)?net.minecraft.world.entity.monster.Ravager.class:Zombie.class)
             ||!(a.level() instanceof ServerLevel w)||!w.getServer().isSameThread()||t.level()!=w
             ||w.getEntity(a.getUUID())!=a||w.getEntity(t.getUUID())!=t||a.getTarget()!=t||t.getTarget()!=a
             ||a.isRemoved()||t.isRemoved()||!a.isAlive()||!t.isAlive()||a.isBaby()||t.isBaby()||a.isNoAi()||t.isNoAi()
@@ -78,13 +84,25 @@ public enum ScopedCrimsonThorns implements AciApi.Adapter {
             ||NativeOrigins.changing(a)||NativeOrigins.changing(t)||SerpentLance.summoned(a)||SerpentLance.summoned(t)
             ||!NativeOwnership.confirmedUnowned(a)||!NativeOwnership.confirmedUnowned(t)||!NativeOwnership.singleOwnerLane(a,t,null)
             ||w.getNearestPlayer(a,64)!=null||w.getNearestPlayer(t,64)!=null||!a.hasLineOfSight(t)||a.distanceToSqr(t)>AI_RANGE*AI_RANGE
-            ||!worlds(w,new AABB(a.position(),t.position()).inflate(2))||!unbound(a)||!unbound(t)
+            ||!worlds(w,new AABB(a.position(),t.position()).inflate(2))||!unbound(a,ours)||!unbound(t,false)
             ||!NightmareMobEffects.BLEEDING.isBound()||t.hasEffect(NightmareMobEffects.BLEEDING)
             ||i.isTemporarySkill()||i.isSubInstance()||i.shouldRemove()||i.isToggled()||i.getMastery()<0||i.isMastered(a)
             ||!i.canInteractSkill(a)||!exact(a,i))return false;
         var storage=SkillAPI.getSkillsFrom(a);return storage!=null&&storage.getSkill(ID).orElse(null)==i;
     }
-    private static boolean funds(Mob a){
+    static ManasSkillInstance crownFollowup(Mob a,LivingEntity t,boolean preview){
+        var s=SkillAPI.getSkillsFrom(a);
+        var i=s==null?null:s.getSkill(ID).orElse(null);
+        if(i==null||!pair(a,t,i,preview)||i.onCoolDown(0)||!i.canActivateSkill(a,0)
+            ||a.level().getGameTime()<NEXT.getOrDefault(a,0L))return null;
+        var slot=NativeSlot.choose(a,i,0,true);
+        return slot!=null&&slot.temporary()&&slot.original().getSkill()==null?i:null;
+    }
+    @Override public double estimatedMagiculeCost(Mob a,LivingEntity t,ManasSkillInstance i,double declared){
+        return ScopedHaemalCrown.healthQuote(a,t,i)?0D:declared;
+    }
+    private static boolean funds(Mob a,LivingEntity t,ManasSkillInstance i){ 
+        if(ScopedHaemalCrown.follows(a,t,i))return ScopedHaemalCrown.healthQuote(a,t,i);
         var x=TensuraStorages.getExistenceFrom(a);double max=EnergyHelper.getMaxMagicule(a);
         return x!=null&&Double.isFinite(max)&&max>0&&Double.isFinite(x.getMagicule())&&Double.isFinite(x.getAura())
             &&x.getMagicule()>=MP+Math.max(1,.1*max)&&a.getAttributeValue(TensuraAttributes.MAGIC_COST_MULTIPLIER)==1
@@ -108,14 +126,19 @@ public enum ScopedCrimsonThorns implements AciApi.Adapter {
     public double range(Mob a,ManasSkillInstance i){return AI_RANGE;}
     public LivingEntity select(Mob a,ManasSkillInstance i){return a.getTarget();}
     public boolean eligible(Mob a,LivingEntity t,ManasSkillInstance i){
-        return pair(a,t,i)&&!i.onCoolDown(0)&&i.canActivateSkill(a,0)&&funds(a)
+        return pair(a,t,i)&&!i.onCoolDown(0)&&i.canActivateSkill(a,0)&&funds(a,t,i)
             &&a.level().getGameTime()>=NEXT.getOrDefault(a,0L);
     }
     private static final class Frame{
         final Mob actor;final LivingEntity foe;final ManasSkillInstance skill;final ServerLevel world;final int slot;
         boolean entered,attempted,paid,hpScope,iframe,hpAttempted,hpPaid,strike,splitCalled,revoked;
+        boolean crownPositive;int parts;
+        final boolean crowned;
+        final Set<DamageSource> seen=Collections.newSetFromMap(new IdentityHashMap<>());
         int oldInv;DamageSource source;
-        Frame(Mob a,LivingEntity f,ManasSkillInstance i,int s){actor=a;foe=f;skill=i;world=(ServerLevel)a.level();slot=s;}
+        Frame(Mob a,LivingEntity f,ManasSkillInstance i,int s){
+            actor=a;foe=f;skill=i;world=(ServerLevel)a.level();slot=s;crowned=ScopedHaemalCrown.follows(a,f,i);
+        }
     }
     private record Pair(Frame f,Entity t,DamageSource one,DamageSource two){}
     private static final ThreadLocal<Frame> LIVE=new ThreadLocal<>();
@@ -125,14 +148,14 @@ public enum ScopedCrimsonThorns implements AciApi.Adapter {
         if(f.revoked||f.actor.level()!=f.world||!pair(f.actor,f.foe,f.skill))return false;
         var slots=TensuraStorages.getAbilityFrom(f.actor);
         return slots!=null&&slots.isAbilityInActivePreset(f.slot,f.skill.getSkill(),0)
-            &&(!bill||!f.skill.onCoolDown(0)&&f.skill.canActivateSkill(f.actor,0)&&funds(f.actor)&&selected(f.actor,f.foe));
+            &&(!bill||!f.skill.onCoolDown(0)&&f.skill.canActivateSkill(f.actor,0)&&funds(f.actor,f.foe,f.skill)&&selected(f.actor,f.foe));
     }
     static boolean release(Mob a,LivingEntity t,ManasSkillInstance i,int slot,Runnable stock){
         if(LIVE.get()!=null||!aim(a,t,i))return false;var f=new Frame(a,t,i,slot);
         if(!commit(f,true))return false;
         LIVE.set(f);
         try{
-            stock.run();return f.paid&&f.hpPaid&&f.strike&&f.splitCalled&&i.onCoolDown(0);
+            stock.run();return f.paid&&f.hpPaid&&f.strike&&f.splitCalled&&i.onCoolDown(0)&&(!f.crowned||f.crownPositive);
         }catch(Declined expected){return false;}
         finally{LIVE.remove();if(f.attempted&&!i.onCoolDown(0))NEXT.put(a,f.world.getGameTime()+20L*COOLDOWN);}
     }
@@ -144,6 +167,10 @@ public enum ScopedCrimsonThorns implements AciApi.Adapter {
     public static boolean debit(LivingEntity a,ManasSkillInstance i,int mode,BooleanSupplier stock){
         var f=LIVE.get();if(f==null||f.actor!=a)return stock.getAsBoolean();
         if(!f.entered||f.attempted||f.skill!=i||mode!=0||!commit(f,true))return true;
+        if(f.crowned){
+            f.attempted=true;f.paid=!ScopedHaemalCrown.payFollowup(f.actor,f.foe,i,stock);
+            return !f.paid;
+        }
         var x=TensuraStorages.getExistenceFrom(a);double before=x.getMagicule(),aura=x.getAura();float health=a.getHealth();
         f.attempted=true;f.paid=!stock.getAsBoolean()&&TensuraStorages.getExistenceFrom(a)==x
             &&Math.abs(before-x.getMagicule()-MP)<=1e-5&&x.getAura()==aura&&a.getHealth()==health;
@@ -171,7 +198,9 @@ public enum ScopedCrimsonThorns implements AciApi.Adapter {
         var f=LIVE.get();if(f==null||f.actor!=a)return stock.getAsBoolean();
         if(!f.hpScope||!f.iframe||f.hpAttempted||n!=HP||source==null||!source.is(TensuraDamageTypes.BLOOD_DRAIN)
             ||source.getEntity()!=null||source.getDirectEntity()!=null||a.getAbsorptionAmount()!=0||!commit(f,false))throw new Declined();
-        f.hpAttempted=true;float before=a.getHealth();f.hpPaid=stock.getAsBoolean()&&a.isAlive()&&before-a.getHealth()==HP;
+        f.hpAttempted=true;float before=a.getHealth();
+        boolean accepted=f.crowned?ScopedHaemalCrown.secondDebit(a,source,n,()->f.hpScope&&commit(f,false),stock):stock.getAsBoolean();
+        f.hpPaid=accepted&&a.isAlive()&&before-a.getHealth()==HP;
         return f.hpPaid;
     }
     private static boolean source(Frame f,DamageSource s){
@@ -206,6 +235,24 @@ public enum ScopedCrimsonThorns implements AciApi.Adapter {
     }
     public static boolean splitNext(Entity t,DamageSource a,DamageSource b){
         var p=SPLIT.get();return p==null||p.t!=t||p.one!=a||p.two!=b||commit(p.f,false);
+    }
+    static boolean crownSplit(Mob a,LivingEntity t,ManasSkillInstance i,DamageSource s){
+        var p=SPLIT.get();
+        return p!=null&&p.f.crowned&&p.f.actor==a&&p.t==t&&p.f.skill==i&&(p.one==s||p.two==s)
+            &&p.f.seen.contains(s)&&s.getDirectEntity()==a&&s.getEntity()==a&&commit(p.f,false);
+    }
+    public static boolean crownNativePart(Entity t,DamageSource s,float raw,BooleanSupplier original){
+        var p=SPLIT.get();
+        if(p==null||!p.f.crowned||p.t!=t||p.one!=s&&p.two!=s)return original.getAsBoolean();
+        var f=p.f;
+        if(!(t instanceof LivingEntity foe)||f.parts>=2||!commit(f,false)||!f.seen.add(s)
+            ||s.getDirectEntity()!=f.actor||s.getEntity()!=f.actor||!Float.isFinite(raw)||raw<=0F||raw>72.5F)return false;
+        f.parts++;
+        float hp=foe.getHealth();
+        boolean accepted=ScopedNativePegasusContactFrame.external(foe,s,f.actor,raw,
+            ()->crownSplit(f.actor,foe,f.skill,s),original);
+        f.crownPositive|=accepted&&foe.getHealth()<hp&&ScopedHaemalCrown.hitReadback(f.actor,foe,f.skill,s);
+        return accepted;
     }
     static void target(LivingChangeTargetEvent e){
         var f=LIVE.get();if(f!=null&&!e.isCanceled()&&(e.getEntity()==f.actor&&e.getNewAboutToBeSetTarget()!=f.foe

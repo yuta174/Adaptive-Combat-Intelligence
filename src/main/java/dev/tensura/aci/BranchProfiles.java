@@ -27,12 +27,13 @@ final class BranchProfiles {
         }catch(IOException|RuntimeException error){return Map.of();}
     }
 
-    static boolean permits(ManasRace race){
+    static boolean permits(ManasRace race){return permits(race,Settings.addonBranches);}
+    static boolean permits(ManasRace race,boolean allowAddon){
         if(race==null||race.getRegistryName()==null)return false;
         var id=race.getRegistryName();
         if("tensura".equals(id.getNamespace()))
             return race.getClass().getName().startsWith("io.github.manasmods.tensura.race.");
-        if(!Settings.addonBranches)return false;
+        if(!allowAddon)return false;
         var rule=RULES.get(id);
         if(rule==null||!race.getClass().getName().equals(rule.type()))return false;
         return MATCHES.computeIfAbsent(id.getNamespace()+"/"+rule.hash(),key->{

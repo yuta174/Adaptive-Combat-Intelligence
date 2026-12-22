@@ -1,0 +1,3 @@
+## .195 Shinji ally Healer
+
+`experimentalShinjiAllyHealer` (default: false) qualifies a single Healer mode-0 ally press on the pinned historical 68-mod NeoForge 21.1.250 profile. It needs healthy exact unowned Shinji, a wounded exact Falmuth Knight on the same explicit scoreboard team, one shared native unowned vanilla enemy, and an unobstructed native five-block targeting ray. The native press's real HP-based magicule cost, cooldown and mastery are preserved. It does not choose a player, modify team membership or ownership, pulse continuously, affect bystanders, or add a second self-heal path. Source details and the independently qualified prior Steel Strength route are tracked in the delivery evidence.

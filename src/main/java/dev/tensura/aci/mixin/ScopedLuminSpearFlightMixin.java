@@ -10,6 +10,6 @@ import org.spongepowered.asm.mixin.Pseudo;
 public abstract class ScopedLuminSpearFlightMixin {
     @WrapMethod(method="tick")
     private void aci$originalFlight(Operation<Void> stock){
-        ScopedLumin.spearTick((Entity)(Object)this,()->stock.call());
+        dev.tensura.aci.ScopedNightmareBodies.tick((Entity)(Object)this,()->ScopedLumin.spearTick((Entity)(Object)this,()->stock.call()));
     }
 }

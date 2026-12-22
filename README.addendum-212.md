@@ -1,0 +1,3 @@
+## .212: Shizu Poison Cleanse
+
+`experimentalShizuPoisonCleanse=false`. Original historical .250 profile only. Unowned Shizu already knows unmastered Degenerate. ACI reuses native mode 2 Separate exclusively for qualifying Poison on herself. It never moves her aim or overrides either native ray, and never selects the entity, block, crafting, or Severance branches. Poison I / II checked at 100 / 200 magicules, zero aura, with native Separate 5s cooldown. Untagged other effects prevent selection; native skill-tagged effects remain. A veto after native debit retains that debit and cannot cause repeated ACI debits for the same effect object. This is not universal Degenerate coverage.

@@ -79,11 +79,24 @@ abstract class ScopedGravitySingularityEffectsMixin {
     private static List<LivingEntity> aci$blastRoster(
             ServerLevel w,Class<LivingEntity> kind,AABB bounds,Predicate<? super LivingEntity> predicate,
             Operation<List<LivingEntity>> stock,@Coerce Object body){
-        return ScopedGravityGodOrbit.tracked(body)?List.of():ScopedGravitySingularity.roster(body,stock.call(w,kind,bounds,predicate));
+        return ScopedGravityGodOrbit.tracked(body)?List.of():ScopedGravitySingularity.blastRoster(body,stock.call(w,kind,bounds,predicate));
     }
     @WrapOperation(method="finish",at=@At(value="INVOKE",target="Lcom/github/hvnbael/trnightmare/ability/magic/slayer/SlayerForms;strike(Lcom/github/hvnbael/trnightmare/ability/magic/slayer/SlayerArts$Striker;Lnet/minecraft/world/entity/LivingEntity;FF)V"),require=1)
     private static void aci$exactBlast(SlayerArts.Striker k,LivingEntity t,float damage,float seconds,Operation<Void> stock,@Coerce Object body){
         ScopedGravitySingularity.hit(body,k,t,damage,seconds,false,()->ScopedGravityGodOrbit.strike(body,k,t,damage,seconds,false,()->stock.call(k,t,damage,seconds)));
+    }
+    @WrapOperation(method="finish",at=@At(value="INVOKE",target="Lcom/github/hvnbael/trnightmare/ability/magic/slayer/SlayerForms;split(Lcom/github/hvnbael/trnightmare/ability/magic/slayer/SlayerForms$Shot;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/entity/LivingEntity;)V"),require=1)
+    private static void aci$nativeAtomicOffspring(@Coerce Object body,Vec3 at,LivingEntity direct,Operation<Void> stock){
+        ScopedGravitySingularity.split(body,at,direct,()->stock.call(body,at,direct));
+    }
+    @WrapOperation(method="split",at=@At(value="INVOKE",target="Lnet/minecraft/server/level/ServerLevel;getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;"),require=1)
+    private static <T extends LivingEntity> List<T> aci$originalSplitCandidates(ServerLevel w,Class<T> type,AABB box,
+            Predicate<? super T> test,Operation<List<T>> stock){
+        return ScopedGravitySingularity.splitRoster(w,type,box,()->stock.call(w,type,box,test));
+    }
+    @WrapOperation(method="split",at=@At(value="INVOKE",target="Ljava/util/List;add(Ljava/lang/Object;)Z"),require=1)
+    private static boolean aci$originalDescendant(List<?> q,Object body,Operation<Boolean> stock){
+        return ScopedGravitySingularity.child(q,body,()->stock.call(q,body));
     }
     @WrapOperation(method="strike",at=@At(value="INVOKE",target="Lcom/github/hvnbael/trnightmare/ability/magic/slayer/SlayerForms;touch(Lcom/github/hvnbael/trnightmare/ability/magic/slayer/SlayerArts$Striker;Lnet/minecraft/world/entity/LivingEntity;FF)V"),require=1)
     private static void aci$noStaleAftermath(SlayerArts.Striker k,LivingEntity t,float damage,float seconds,Operation<Void> stock){
@@ -95,6 +108,6 @@ abstract class ScopedGravitySingularityEffectsMixin {
     }
     @WrapOperation(method="effect",at=@At(value="INVOKE",target="Lnet/minecraft/world/entity/LivingEntity;addEffect(Lnet/minecraft/world/effect/MobEffectInstance;)Z"),require=1)
     private static boolean aci$bindNativeHeavyGravity(LivingEntity t,MobEffectInstance e,Operation<Boolean> stock){
-        return ScopedNightmareHybridStatus.nativeAdd(t,e,()->stock.call(t,e));
+        return dev.tensura.aci.ScopedSkyCyclones.status(t,e,()->dev.tensura.aci.ScopedSlayerHazards.effect(t,e,()->ScopedNightmareHybridStatus.nativeAdd(t,e,()->stock.call(t,e))));
     }
 }

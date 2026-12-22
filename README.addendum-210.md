@@ -1,0 +1,3 @@
+## .210: Serpent Firebreak
+
+`experimentalSerpentFireBreak=false`. The exact grounded Feathered Serpent can use its already-learned native Wind Manipulation as one self-extinguish breath when recently hurt by the same close vanilla Zombie and recovering from a real native attack. Keeps the pre-existing native on/off state. Only the original opponent receives the native breath damage; terrain interactions, extra displacement and follow-up held payments are not routed. The separate stock sphere/wing/tail attacks and the separate Spiritual Wind mode remain intact. Qualification is limited to the exact historical .250 profile and unmastered mode 0.

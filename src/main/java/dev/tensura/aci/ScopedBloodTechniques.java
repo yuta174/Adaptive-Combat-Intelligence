@@ -43,7 +43,8 @@ public enum ScopedBloodTechniques implements AciApi.Adapter {
     SHELL("coagulate","CoagulateMagic",1,12000,4,160,6),
     NOVA("supernova","SupernovaMagic",20,10000,6,20,9),
     DISCS("slicing_exorcism","SlicingExorcismMagic",10,800,3,26,14),
-    METEOR("blood_meteorite","BloodMeteoriteMagic",50,42000,15,184,14);
+    METEOR("blood_meteorite","BloodMeteoriteMagic",50,42000,15,184,14),
+    CONVERGENCE("convergence","ConvergenceMagic",10,500,2,1200,12);
     public enum Queue {
         DISC("Disc","DISCS"), FALL("Meteor","METEORS"), POOL("Pool","POOLS");
         final String type,store;
@@ -58,7 +59,7 @@ public enum ScopedBloodTechniques implements AciApi.Adapter {
     }
     private static final class Stack {
         static final boolean EXACT=OfflinePackProjectileProfile.matchesManifest("/aci/profiles/grimoire-250.sha256",11);
-        static final Field SHELLS=field("SHELLS"),NOVAS=field("NOVAS");
+        static final Field SHELLS=field("SHELLS"),NOVAS=field("NOVAS"),CHARGES=field("CHARGES");
         static final Field DISCS=field("DISCS"),METEORS=field("METEORS"),POOLS=field("POOLS");
         static final Field DISC_ORIGIN=find(Queue.DISC,"origin"),D_CASTER=find(Queue.DISC,"caster"),
             M_CASTER=find(Queue.FALL,"caster"),P_CASTER=find(Queue.POOL,"caster");
@@ -117,14 +118,17 @@ public enum ScopedBloodTechniques implements AciApi.Adapter {
     boolean deferred(){return this==DISCS||this==METEOR;}
     private static final IdentityHashMap<Object,Lease> OWNED=new IdentityHashMap<>();
     private record Split(Lease l,net.minecraft.world.entity.Entity t,DamageSource a,DamageSource b) {}
-    private static final ThreadLocal<Lease> INPUT=new ThreadLocal<>(),PULSE=new ThreadLocal<>();
+    private static final ThreadLocal<Lease> INPUT=new ThreadLocal<>(),PULSE=new ThreadLocal<>(),CHARGE_DRAW=new ThreadLocal<>();
+    public interface ChargeRecord {int aci$chargeCount();long aci$chargeExpiry();}
+    private static final ResourceLocation PIERCING=ResourceLocation.parse("trnightmare:piercing_blood");
     private static final ThreadLocal<Split> SPLIT=new ThreadLocal<>();
     static ScopedBloodTechniques adapter(ManasSkillInstance i){
-        if(i==null||!Settings.scopedBloodTechniques&&!Settings.scopedBloodDeferred||!Settings.enabled||!Settings.verifiedDefaults||!Settings.nightmaresMagic
+        if(i==null||!Settings.scopedBloodTechniques&&!Settings.scopedBloodDeferred&&!Settings.scopedConvergence||!Settings.enabled||!Settings.verifiedDefaults||!Settings.nightmaresMagic
             ||Settings.legacyNativeAdapters||!Stack.EXACT||Stack.SHELLS==null||Stack.NOVAS==null||!StockCastOwnership.pinnedPair()
             ||i.getModes()!=1||!(i.getSkill() instanceof Magic))return null;
         for(var r:values())if(r.id.equals(i.getSkillId())&&r.type.equals(i.getSkill().getClass().getName())
-            &&(r.deferred()?Settings.scopedBloodDeferred&&deferredAvailable():Settings.scopedBloodTechniques))return r;
+            &&(r==CONVERGENCE?Settings.scopedConvergence&&Stack.CHARGES!=null
+                :r.deferred()?Settings.scopedBloodDeferred&&deferredAvailable():Settings.scopedBloodTechniques))return r;
         return null;
     }
     private static boolean deferredAvailable(){
@@ -150,7 +154,7 @@ public enum ScopedBloodTechniques implements AciApi.Adapter {
     private static boolean contains(List<?> q,Object entry){return q!=null&&q.stream().anyMatch(x->x==entry);}
     private static Map<?,?> stock(ScopedBloodTechniques r){
         try{
-            var a=r==SHELL?Stack.SHELLS:Stack.NOVAS;
+            var a=r==SHELL?Stack.SHELLS:r==CONVERGENCE?Stack.CHARGES:Stack.NOVAS;
             return a!=null&&a.get(null) instanceof Map<?,?> m?m:null;
         }catch(IllegalAccessException|RuntimeException|LinkageError e){return null;}
     }
@@ -172,6 +176,10 @@ public enum ScopedBloodTechniques implements AciApi.Adapter {
                 var q=c.BloodMeteorite;return q.castTicks==hold&&q.healthCost==hp&&q.magiculeCost==cost&&q.cooldown==60
                     &&q.range==40D&&q.fallTicks==24&&q.damage==500F&&q.radius==6D&&q.knockback==1.2D
                     &&q.poolRadius==6D&&q.poolSeconds==8&&q.poolSlownessAmplifier==1&&q.poolBleedSeconds==3&&stableBleed();
+            }
+            if(this==CONVERGENCE){
+                var q=c.Convergence;return q.castTicks==hold&&q.healthCost==hp&&q.magiculeCost==cost&&q.cooldown==1
+                    &&q.maxCharges==3&&q.chargeSeconds*20==life&&q.piercingDamagePerCharge==.4D&&q.piercingRangePerCharge==.25D;
             }
             var q=c.Supernova;return q.castTicks==hold&&q.healthCost==hp&&q.magiculeCost==cost&&q.cooldown==15
                 &&q.droplets==12&&q.radius==4&&q.fuseTicks==life&&q.seekRange==10&&q.damage==54.38f&&q.bleedSeconds==4;
@@ -252,14 +260,14 @@ public enum ScopedBloodTechniques implements AciApi.Adapter {
         return nativeAim(r,a,t);
     }
     static boolean preparedPress(Mob a,LivingEntity t,ManasSkillInstance i,int key,BooleanSupplier original){
-        var r=adapter(i);var slots=TensuraStorages.getAbilityFrom(a);
+        var r=adapter(i);var slots=TensuraStorages.getAbilityFrom(a);var holds=SkillAPI.getSkillsFrom(a);
         if(r==null||!r.deferred()||!(t instanceof Mob target)||WINDUPS.containsKey(a)||WINDUPS.size()>=8
-            ||slots==null||!slots.getHeldSkills().isEmpty()||!slots.isAbilityInActivePreset(key,i.getSkill(),0)||!aim(a,t,i))return false;
+            ||slots==null||holds==null||!holds.getHeldSkills().isEmpty()||!slots.isAbilityInActivePreset(key,i.getSkill(),0)||!aim(a,t,i))return false;
         var p=new Windup(a,target,i,key);WINDUPS.put(a,p);
         boolean ok=false;
         try{
             if(!original.getAsBoolean()||p.revoked||!live(r,a,target,i))return false;
-            for(var h:slots.getHeldSkills())if(h.getKeyNumber()==key&&h.getMode()==0&&h.getSkill()==i.getSkill()){
+            for(var h:holds.getHeldSkills())if(h.getKeyNumber()==key&&h.getMode()==0&&h.getSkill()==i.getSkill()){
                 if(p.held!=null)return false;
                 p.held=h;
             }
@@ -278,11 +286,20 @@ public enum ScopedBloodTechniques implements AciApi.Adapter {
             &&PROLONGED.size()<8&&deferredVacant(a,null)&&!t.hasEffect(bleed())
             &&(r!=METEOR||t.onGround()&&!t.hasEffect(MobEffects.MOVEMENT_SLOWDOWN))
             &&i.getMastery()+8D<i.getMaxMastery();
+        if(r==CONVERGENCE)return i.getMastery()+8D<i.getMaxMastery()&&converging(a,t,i);
         return r!=SHELL||a.getHealth()<a.getMaxHealth()*.85f;
+    }
+    private static boolean converging(Mob a,Mob t,ManasSkillInstance i){
+        var map=stock(CONVERGENCE);var b=SkillAPI.getSkillsFrom(a);
+        var pierce=b==null?null:b.getSkill(PIERCING).orElse(null);
+        var x=TensuraStorages.getExistenceFrom(a);
+        return map!=null&&map.get(a.getUUID())==null&&pierce!=null&&x!=null
+            &&Double.isFinite(x.getMagicule())&&x.getMagicule()>=9502D&&a.getHealth()>14F&&a.getHealth()-12F>=a.getMaxHealth()*.35F
+            &&ScopedPiercingBlood.canPrepareConvergence(a,t,pierce);
     }
     public AciApi.Role role(){return this==SHELL?AciApi.Role.BUFF:AciApi.Role.DAMAGE;}
     public int mode(){return 0;}
-    public double priority(){return this==SHELL?74:67;}
+    public double priority(){return this==CONVERGENCE?85:this==SHELL?74:67;}
     public int castTicks(Mob a,ManasSkillInstance i){return hold;}
     public double range(Mob a,ManasSkillInstance i){return range;}
     public LivingEntity select(Mob a,ManasSkillInstance i){return this==SHELL?a:a.getTarget();}
@@ -290,6 +307,10 @@ public enum ScopedBloodTechniques implements AciApi.Adapter {
     private static boolean commit(Lease l,boolean requireBudget){
         var a=l.a.get();var t=l.foe.get();var i=l.i.get();
         if(l.revoked||!live(l.lane,a,t,i)||a.level()!=l.world||!vacant(a))return false;
+        if(l.lane==CONVERGENCE){
+            var charges=stock(CONVERGENCE);
+            if(charges==null||charges.get(a.getUUID())!=null||requireBudget&&!converging(a,t,i))return false;
+        }
         if(l.lane.deferred()&&(!deferredVacant(a,l)||!nativeAim(l.lane,a,t)
             ||requireBudget&&(t.hasEffect(bleed())||l.lane==METEOR&&t.hasEffect(MobEffects.MOVEMENT_SLOWDOWN))))return false;
         var slots=TensuraStorages.getAbilityFrom(a);
@@ -300,7 +321,7 @@ public enum ScopedBloodTechniques implements AciApi.Adapter {
             ||lane.deferred()&&!aim(a,target,i))return false;
         var windup=lane.deferred()?WINDUPS.get(a):null;
         if(lane.deferred()){
-            var book=TensuraStorages.getAbilityFrom(a);
+            var book=SkillAPI.getSkillsFrom(a);
             if(windup==null||windup.revoked||windup.target!=t||windup.instance!=i||windup.key!=slot||windup.held==null
                 ||windup.held.getDuration()!=lane.hold||a.level().getGameTime()-windup.born>lane.hold+4
                 ||book==null||!book.getHeldSkills().contains(windup.held))return false;
@@ -313,7 +334,7 @@ public enum ScopedBloodTechniques implements AciApi.Adapter {
             boolean physical=lane.deferred()?l.children.size()==(lane==DISCS?2:1)&&l.children.entrySet().stream().allMatch(
                     entry->contains(stock(entry.getValue().queue),entry.getKey()))
                     &&i.getCoolDown(0)==(lane==DISCS?4:60)
-                :l.body!=null&&holder!=null&&holder.get(a.getUUID())==l.body;
+                :l.body!=null&&holder!=null&&holder.get(a.getUUID())==l.body&&(lane!=CONVERGENCE||i.getCoolDown(0)==1);
             ok=l.hpPaid&&l.paid&&!l.revoked&&physical&&live(lane,a,t,i);
             if(ok){l.armed=true;if(lane.deferred())PROLONGED.add(l);}
             return ok;
@@ -342,6 +363,49 @@ public enum ScopedBloodTechniques implements AciApi.Adapter {
         float was=a.getHealth();
         l.hpPaid=original.getAsBoolean()&&was-a.getHealth()==amount&&a.isAlive();
         return l.hpPaid;
+    }
+    public static Object addCharge(Map<?,?> into,Object key,Object record,LivingEntity user,int limit,int duration,Supplier<Object> original){
+        var l=INPUT.get();if(l==null||l.a.get()!=user)return original.get();
+        if(l.lane!=CONVERGENCE||!l.hpPaid||!l.paid||l.body!=null||l.adding||!commit(l,false)
+            ||into!=stock(CONVERGENCE)||into.get(key)!=null||!user.getUUID().equals(key)
+            ||limit!=3||duration!=CONVERGENCE.life||!(record instanceof ChargeRecord charge)
+            ||charge.aci$chargeCount()!=1||charge.aci$chargeExpiry()!=l.born+duration)throw new Declined();
+        l.adding=true;l.body=record;OWNED.put(record,l);
+        try{
+            var previous=original.get();
+            if(previous!=null||into.get(key)!=record||l.revoked)throw new Declined();
+            return previous;
+        }finally{l.adding=false;}
+    }
+    public static int piercingCharges(LivingEntity user,LivingEntity original,ManasSkillInstance piercing){
+        if(!(user instanceof Mob a)||!(original instanceof Mob t)||piercing==null||!PIERCING.equals(piercing.getSkillId()))return -1;
+        var b=SkillAPI.getSkillsFrom(a);
+        if(b==null||b.getSkill(PIERCING).orElse(null)!=piercing)return -1;
+        var map=stock(CONVERGENCE);if(map==null)return -1;
+        var nativeRecord=map.get(a.getUUID());
+        if(nativeRecord==null)return 0;
+        var l=OWNED.get(nativeRecord);
+        if(l==null||l.lane!=CONVERGENCE||l.a.get()!=a||l.foe.get()!=t||!active(l)
+            ||!(nativeRecord instanceof ChargeRecord charge)||charge.aci$chargeCount()!=1||charge.aci$chargeExpiry()<=l.world.getGameTime())return -1;
+        return 1;
+    }
+    public static int consumePiercing(LivingEntity actor,LivingEntity original,ManasSkillInstance piercing,java.util.function.IntSupplier stockUse){
+        if(CHARGE_DRAW.get()!=null)return -1;
+        int expected=piercingCharges(actor,original,piercing);
+        if(expected<0)return -1;
+        var map=stock(CONVERGENCE);var before=map.get(actor.getUUID());var lease=OWNED.get(before);
+        if(expected==1&&lease==null)return -1;
+        CHARGE_DRAW.set(lease);
+        try{
+            int n=stockUse.getAsInt();
+            if(n!=expected||map.get(actor.getUUID())!=null)return -1;
+            if(lease!=null){lease.revoked=true;OWNED.remove(before,lease);}
+            return n;
+        }finally{CHARGE_DRAW.remove();}
+    }
+    public static int nativeChargeConsume(LivingEntity actor,java.util.function.IntSupplier stock){
+        var map=stock(CONVERGENCE);var l=map==null?null:OWNED.get(map.get(actor.getUUID()));
+        return l!=null&&(CHARGE_DRAW.get()!=l||l.a.get()!=actor||!active(l))?0:stock.getAsInt();
     }
     public static Object store(Map<?,?> owner,Object key,Object record,ServerLevel w,LivingEntity user,
                                DamageSource source,ScopedBloodTechniques kind,Supplier<Object> original){
@@ -582,7 +646,10 @@ public enum ScopedBloodTechniques implements AciApi.Adapter {
         for(var x:List.copyOf(PROLONGED))if(x.world.getServer()==e.getServer()&&!residue(x))remove(x);
         if(OWNED.isEmpty())return;
         for(var x:List.copyOf(OWNED.values())){
-            if(x.world.getServer()==e.getServer()&&(x.revoked||x.world.getGameTime()-x.born>x.lane.life+2))remove(x);
+            if(x.world.getServer()!=e.getServer())continue;
+            var a=x.a.get();var charges=x.lane==CONVERGENCE?stock(CONVERGENCE):null;
+            if(x.revoked||x.world.getGameTime()-x.born>x.lane.life+2
+                ||x.lane==CONVERGENCE&&(!active(x)||a==null||charges==null||charges.get(a.getUUID())!=x.body))remove(x);
         }
     }
     static void stop(ServerStoppedEvent e){

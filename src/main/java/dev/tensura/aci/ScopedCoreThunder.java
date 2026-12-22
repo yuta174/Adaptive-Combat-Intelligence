@@ -30,15 +30,27 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 /** One real native held/released Thunder bolt, reusing the scoped normal-lightning family. */
 public enum ScopedCoreThunder implements AciApi.Adapter {
-    INPUT;
+    INPUT,PURPLE;
     public interface Woven {}
     static final ResourceLocation ID=ResourceLocation.parse("tensura:thunder");
+    static final ResourceLocation PURPLE_ID=ResourceLocation.parse("ascension:purple_lightning");
+    private static final String PURPLE_CLASS="com.simplygray.tensuraaddon.skill.PurpleLightningSkill";
+    static final String PURPLE_BOLT="com.simplygray.tensuraaddon.entity.PurpleLightningBolt";
+    static final net.minecraft.resources.ResourceKey<net.minecraft.world.damagesource.DamageType> PURPLE_DAMAGE=
+        net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE,PURPLE_ID);
+    private static final Map<Mob,Long> PURPLE_NEXT=new WeakHashMap<>();
     static final float RADIUS=3F, MAGIC_HIT=100F;
     static final double COST=30000D;
     private static final int WINDUP=20, COOLDOWN=3, CAPTURE_LIFE=26;
     private static final double NATIVE_RANGE=30D, RANGE=22D;
     private static final String SEAL="tensura_aci_thunder_point_v1";
-    private static final class Profile { static final boolean MATCH=OfflinePackProjectileProfile.matches(); }
+    private static final class Profile {
+        static final boolean MATCH=OfflinePackProjectileProfile.matches(), ASCENSION=ascension();
+        private static boolean ascension(){
+            try{return MATCH&&NightmareDiscovery.hasDigest("ascension","e60daf54c5728a900c65a49bb34723f7b20b4b3efb856a25bae44714cebb35b6");}
+            catch(java.io.IOException|java.security.GeneralSecurityException|RuntimeException|LinkageError e){return false;}
+        }
+    }
     private enum Phase { PRESS,HOLD,RELEASE }
     private record Dispatch(Lease f,Phase phase){}
     private static final ThreadLocal<Dispatch> ACTIVE=new ThreadLocal<>();
@@ -48,19 +60,30 @@ public enum ScopedCoreThunder implements AciApi.Adapter {
         final WeakReference<Mob> actor,foe;final WeakReference<ManasSkillInstance> skill;
         final WeakReference<ServerLevel> world;final UUID token=UUID.randomUUID();final int key;final long born;
         WeakReference<TensuraLightningBolt> bolt;
-        boolean entered,pressCommitted,releaseEntered,tried,paid,revoked,armed;
+        final boolean purple;
+        boolean entered,pressCommitted,releaseEntered,tried,paid,revoked,armed,sidecar;
         int ticks;
         Vec3 picked;
         Lease(Mob a,Mob t,ManasSkillInstance i,int key){
             actor=new WeakReference<>(a);foe=new WeakReference<>(t);skill=new WeakReference<>(i);world=new WeakReference<>((ServerLevel)a.level());
-            this.key=key;born=a.level().getGameTime();
+            this.key=key;born=a.level().getGameTime();purple=PURPLE_ID.equals(i.getSkillId());
         }
         Vec3 boltPoint(){return picked==null?null:picked.add(0,.2F,0);}
     }
     private static final class Rejected extends RuntimeException { Rejected(){super(null,null,false,false);} }
-    static boolean nativeShape(ManasSkillInstance i){return i!=null&&ID.equals(i.getSkillId())&&i.getSkill().getClass()==ThunderMagic.class&&i.getSkill() instanceof Woven&&i.getModes()==1;}
-    static boolean matches(ManasSkillInstance i){return nativeShape(i)&&Settings.enabled&&Settings.verifiedDefaults
-        &&Settings.coreThunder&&!Settings.legacyNativeAdapters&&Profile.MATCH&&VerifiedLanes.pinnedCore()&&StockCastOwnership.pinnedPair();}
+    static boolean nativeShape(ManasSkillInstance i){
+        return i!=null&&i.getSkill() instanceof Woven&&i.getModes()==1
+            &&(ID.equals(i.getSkillId())&&i.getSkill().getClass()==ThunderMagic.class
+                ||PURPLE_ID.equals(i.getSkillId())&&PURPLE_CLASS.equals(i.getSkill().getClass().getName()));
+    }
+    static ScopedCoreThunder adapter(ManasSkillInstance i){
+        if(!nativeShape(i)||!Settings.enabled||!Settings.verifiedDefaults||Settings.legacyNativeAdapters
+            ||!Profile.MATCH||!VerifiedLanes.pinnedCore()||!StockCastOwnership.pinnedPair())return null;
+        if(PURPLE_ID.equals(i.getSkillId()))return Profile.ASCENSION&&Settings.purpleLightning?PURPLE:null;
+        return Settings.coreThunder?INPUT:null;
+    }
+    static boolean matches(ManasSkillInstance i){return adapter(i)!=null;}
+    static boolean tracked(AciApi.Adapter a){return a==INPUT||a==PURPLE;}
     private static boolean point(CompoundTag tag){
         return tag!=null&&tag.contains("circleX",Tag.TAG_DOUBLE)&&tag.contains("circleY",Tag.TAG_DOUBLE)&&tag.contains("circleZ",Tag.TAG_DOUBLE);
     }
@@ -90,7 +113,7 @@ public enum ScopedCoreThunder implements AciApi.Adapter {
         n.remove(SEAL);i.markDirty();
     }
     private static boolean config(Mob a,ManasSkillInstance i){
-        var c=ConfigRegistry.getConfig(AspectualMagicConfig.class).Thunder;var m=(ThunderMagic)i.getSkill();
+        var c=ConfigRegistry.getConfig(AspectualMagicConfig.class).Thunder;var m=(io.github.manasmods.tensura.ability.magic.Magic)i.getSkill();
         return c!=null&&c.castTime==WINDUP&&c.range==NATIVE_RANGE&&c.blastRadius==RADIUS&&c.magicDamage==MAGIC_HIT
             &&c.blastRadiusMastered==5F&&c.magicDamageMastered==200F&&c.cooldown==COOLDOWN&&c.cooldownMastered==1
             &&m.getCastingTime(i,a)==WINDUP&&m.getMagiculeCost(a,i,0)==COST&&m.getAuraCost(a,i,0)==0D;
@@ -108,7 +131,7 @@ public enum ScopedCoreThunder implements AciApi.Adapter {
             ||a.distanceToSqr(t)<9D||a.distanceToSqr(t)>RANGE*RANGE||i.isTemporarySkill()||i.isSubInstance()||i.shouldRemove()||i.isToggled()
             ||!Double.isFinite(i.getMastery())||i.getMastery()<0||i.isMastered(a)||!i.canInteractSkill(a)||!config(a,i))return false;
         var storage=SkillAPI.getSkillsFrom(a);
-        return storage!=null&&storage.getSkill(ID).orElse(null)==i;
+        return storage!=null&&storage.getSkill(i.getSkillId()).orElse(null)==i;
     }
     private static boolean pickedNear(Lease f){
         var w=f.world.get();var t=f.foe.get();var p=f.boltPoint();
@@ -130,7 +153,7 @@ public enum ScopedCoreThunder implements AciApi.Adapter {
     private static boolean budget(Mob a,ManasSkillInstance i){
         var ep=TensuraStorages.getExistenceFrom(a);double max=EnergyHelper.getMaxMagicule(a);
         if(ep==null||!Double.isFinite(max)||max<=0||!Double.isFinite(ep.getMagicule())||!Double.isFinite(ep.getAura())
-            ||ep.getMagicule()<COST+Math.max(1D,max*.1D)||!(i.getSkill() instanceof ThunderMagic m)
+            ||ep.getMagicule()<COST+Math.max(1D,max*.1D)||!(i.getSkill() instanceof io.github.manasmods.tensura.ability.magic.Magic m)
             ||!a.getAttributes().hasAttribute(io.github.manasmods.tensura.registry.attribute.TensuraAttributes.ABILITY_MASTERY_GAIN)
             ||i.onCoolDown(0)||!i.canActivateSkill(a,0)||m.isCastingBlocked(i,a))return false;
         double gain=a.getAttributeValue(io.github.manasmods.tensura.registry.attribute.TensuraAttributes.ABILITY_MASTERY_GAIN);
@@ -138,6 +161,7 @@ public enum ScopedCoreThunder implements AciApi.Adapter {
     }
     static boolean candidate(Mob a,ManasSkillInstance i){
         if(!(a.getTarget() instanceof Mob t)||!common(a,t,i)||!budget(a,i))return false;
+        if(PURPLE_ID.equals(i.getSkillId())&&a.level().getGameTime()<PURPLE_NEXT.getOrDefault(a,0L))return false;
         var f=CHARGES.get(a);
         return f==null?empty(i)&&BlackLightningPress.thunderRoom((ServerLevel)a.level(),a):f.foe.get()==t&&f.skill.get()==i&&prep(f,true);
     }
@@ -156,7 +180,7 @@ public enum ScopedCoreThunder implements AciApi.Adapter {
     public double range(Mob a,ManasSkillInstance i){return RANGE;}
     public int castTicks(Mob a,ManasSkillInstance i){return WINDUP;}
     public LivingEntity select(Mob a,ManasSkillInstance i){return a.getTarget();}
-    public boolean eligible(Mob a,LivingEntity target,ManasSkillInstance i){return target==a.getTarget()&&candidate(a,i);}
+    public boolean eligible(Mob a,LivingEntity target,ManasSkillInstance i){return adapter(i)==this&&target==a.getTarget()&&candidate(a,i);}
     private static void cancel(Lease f){
         f.revoked=true;var a=f.actor.get();if(a!=null&&CHARGES.remove(a,f))clearPoint(a,f.skill.get(),f.token);
     }
@@ -183,12 +207,15 @@ public enum ScopedCoreThunder implements AciApi.Adapter {
         ACTIVE.set(new Dispatch(f,Phase.RELEASE));
         try{
             original.run();var b=f.bolt==null?null:f.bolt.get();
-            if(!f.paid||b==null||!prep(f,true)||!slot(f)||i.getCoolDown(0)!=COOLDOWN)return false;
+            if(!f.paid||b==null||!prep(f,true)||!slot(f)||(f.purple?!f.sidecar||i.onCoolDown(0):i.getCoolDown(0)!=COOLDOWN))return false;
             f.armed=true;if(!BlackLightningPress.armThunder(b,f)){f.armed=false;return false;}
             BOLTS.put(b,f);return true;
         }catch(Rejected rejected){return false;}
         finally{
             if(!f.armed){var failed=f.bolt==null?null:f.bolt.get();if(failed!=null)BlackLightningPress.abortThunder(failed,f);}
+            // The pinned Purple provider never sets its Thunder cooldown on release. Keep its
+            // native skill state; only space ACI's own already-paid attempts.
+            if(f.purple&&f.tried)PURPLE_NEXT.put(a,a.level().getGameTime()+20L*COOLDOWN);
             ACTIVE.remove();
             CHARGES.remove(a,f);clearPoint(a,i,f.token);
         }
@@ -245,6 +272,15 @@ public enum ScopedCoreThunder implements AciApi.Adapter {
             ||!f.paid||f.world.get()!=level||!slot(f)||!prep(f,true)||!BlackLightningPress.admitThunder(f,b,original))throw new Rejected();
         f.bolt=new WeakReference<>(b);return true;
     }
+    public static boolean purpleVisual(Level w,Vec3 p,float radius,boolean mastered,LivingEntity a,ManasSkillInstance i){
+        var d=active(a);if(d==null)return true;
+        var f=d.f;
+        if(!f.purple||d.phase!=Phase.RELEASE||!f.paid||f.sidecar||f.bolt==null||f.bolt.get()==null||f.skill.get()!=i
+            ||f.world.get()!=w||!Objects.equals(p,f.boltPoint())||radius!=RADIUS||mastered||!slot(f)||!prep(f,true))throw new Rejected();
+        // This second entity is cosmetic and also places a persistent LIGHT block.
+        // Keep the real primary Purple Lightning bolt and sounds, not its unsafe sidecar.
+        f.sidecar=true;return false;
+    }
     private static boolean unrelated(Lease f,LivingChangeTargetEvent e){
         var a=f.actor.get();var t=f.foe.get();
         return e.getEntity()==a&&e.getNewAboutToBeSetTarget()!=t||e.getEntity()==t&&e.getNewAboutToBeSetTarget()!=a;
@@ -269,7 +305,8 @@ public enum ScopedCoreThunder implements AciApi.Adapter {
     }
     static void join(EntityJoinLevelEvent e){
         if(!(e.getEntity() instanceof GoblinEntity a)||!(a.level() instanceof ServerLevel w)||!w.getServer().isSameThread()||CHARGES.containsKey(a))return;
-        var book=SkillAPI.getSkillsFrom(a);var i=book==null?null:book.getSkill(ID).orElse(null);
-        if(nativeShape(i))clearPoint(a,i,null);
+        var book=SkillAPI.getSkillsFrom(a);if(book==null)return;
+        for(var id:List.of(ID,PURPLE_ID)){var i=book.getSkill(id).orElse(null);if(nativeShape(i))clearPoint(a,i,null);}
+
     }
 }

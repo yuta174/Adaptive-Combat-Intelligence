@@ -34,7 +34,7 @@ final class NormalBranches {
         return Double.isFinite(minimum)&&minimum>0&&Double.isFinite(actual)&&actual>=minimum;
     }
 
-    private static boolean idle(Mob actor) {
+    static boolean idle(Mob actor) {
         var data=TensuraStorages.getExistenceFrom(actor);
         return data!=null && actor.isAlive() && !actor.isRemoved() && !actor.isNoAi()
             && !actor.isBaby() && !actor.isPassenger() && !actor.isVehicle()
@@ -44,7 +44,7 @@ final class NormalBranches {
             && !StockCastOwnership.blocksAci(actor);
     }
 
-    private static boolean complete(Mob actor, ManasRaceInstance current, TensuraRace branch) {
+    static boolean complete(Mob actor, ManasRaceInstance current, TensuraRace branch) {
         var requirements=branch.getEvolutionRequirements(current,actor);
         if (requirements==null || requirements.isEmpty()) return false;
         for (var entry:requirements.entrySet()) {

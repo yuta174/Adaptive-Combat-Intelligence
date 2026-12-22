@@ -47,6 +47,10 @@ public enum SlayerZones implements AciApi.Adapter {
         "light_god_midday_halo",new Lane(16000,18,16,0,6,60,4,260,0,2,0,true),
         "wood_dragon_grove",new Lane(16000,20,16,0,7,100,5,200,0,1,.03,true),
         "ice_devil_frozen_floor",new Lane(16000,20,15,24,6.5,120,6,260,0,3,0,true));
+    private static final Map<String,Lane> HAZARDS=Map.of(
+        "star_devil_starfall",new Lane(32000,30,24,28,8,100,10,560,0,3,0,true),
+        "nuclear_god_fallout",new Lane(16000,18,16,24,6.5,100,5,260,0,6,0,true),
+        "nuclear_god_fusion_star",new Lane(70000,60,30,28,12,160,16,720,0,6,0,true));
     private static final Lane GOLD_HOARD=new Lane(16000,18,16,24,6.5,60,6,270,0,0,0,true);
     private static final Lane QUIET_RODS=new Lane(16000,20,14,24,6,120,6,320,0,.5f,0,true);
     private static final class Profile {
@@ -63,16 +67,17 @@ public enum SlayerZones implements AciApi.Adapter {
     }
     private record Queue(Mob a,ServerLevel l,SlayerArts.Striker k,long born,int travel,Lease lease){}
     private static final class Lease {
-        final Frame frame; final QueueOwner world; boolean revoked; long lastPulse=Long.MIN_VALUE;
-        Lease(Frame f,ServerLevel l,int travel){frame=f;world=new QueueOwner(l,l.getGameTime(),travel);}
+        final Frame frame; final QueueOwner world; final SlayerArts.Striker key; boolean revoked; long lastPulse=Long.MIN_VALUE;
+        Lease(Frame f,ServerLevel l,int travel){frame=f;key=f.striker;world=new QueueOwner(l,l.getGameTime(),travel);}
     }
     private record QueueOwner(ServerLevel l,long born,int travel){}
     private static final class Declined extends RuntimeException {Declined(){super(null,null,false,false);}}
     public static Set<String> ids(){return LANES.keySet();}
-    private static boolean flags(){return Settings.scopedSlayerZones||Settings.scopedExtendedSlayerZones||Settings.scopedQuietWardStrikes||Settings.scopedGoldDevil;}
+    private static boolean flags(){return Settings.scopedSlayerZones||Settings.scopedExtendedSlayerZones||Settings.scopedQuietWardStrikes||Settings.scopedGoldDevil||Settings.scopedSlayerHazards;}
     private static boolean enabled(){return Settings.enabled&&Settings.verifiedDefaults&&flags()
         &&Settings.nightmaresMagic&&!Settings.legacyNativeAdapters&&Profile.MATCH&&StockCastOwnership.pinnedPair();}
     private static Lane lane(String id){
+        if(HAZARDS.containsKey(id))return ScopedSlayerHazards.configured()?HAZARDS.get(id):null;
         if(id.equals(ScopedGoldDevil.HOARD))return Settings.scopedGoldDevil?GOLD_HOARD:null;
         if(Settings.scopedQuietWardStrikes&&id.equals("lightning_god_rods"))return QUIET_RODS;
         var f=Settings.scopedSlayerZones?LANES.get(id):null;
@@ -88,7 +93,7 @@ public enum SlayerZones implements AciApi.Adapter {
         try{
             var magic=(ArcaneSlayerSpellMagic)i.getSkill();var f=lane(i.getSkillId().getPath());
             if(!i.getSkillId().equals(magic.spell().location())||!(SlayerForms.art(magic.spell()) instanceof ZoneArt c)||c.getClass()!=ZoneArt.class)return null;
-            if(f.extended&&(c.castTicks!=f.windup||SlayerHazards.school(magic.spell().element())))return null;
+            if(f.extended&&(c.castTicks!=f.windup||SlayerHazards.school(magic.spell().element())&&!hazard(i)))return null;
             if(f==GOLD_HOARD&&!ScopedGoldDevil.config())return null;
             if(f==QUIET_RODS&&!SlayerQuietWards.clear(magic.spell().element()))return null;
             if(f.extended&&magic.spell()==ArcaneSpell.BLOOD_DEVIL_RED_MOON&&SlayerArts.cfg().SchoolTuning.bloodLifesteal!=.1)return null;
@@ -114,6 +119,11 @@ public enum SlayerZones implements AciApi.Adapter {
             ||shape(a,i)!=f)return false;
         var b=SkillAPI.getSkillsFrom(a);return b!=null&&b.getSkill(i.getSkillId()).orElse(null)==i;
     }
+    static boolean hazard(ManasSkillInstance i){return i!=null&&i.getSkillId()!=null&&HAZARDS.containsKey(i.getSkillId().getPath());}
+    static boolean hazardAuthority(Mob a,LivingEntity t,ManasSkillInstance i){
+        if(!hazard(i))return false;var f=shape(a,i);
+        return live(a,t,i,f)&&budget(a,i,f)&&ScopedSlayerHazards.pre(a,t);
+    }
     private static boolean budget(Mob a,ManasSkillInstance i,Lane f){
         var v=TensuraStorages.getExistenceFrom(a);double max=a.getAttributeValue(TensuraAttributes.MAX_MAGICULE);
         return v!=null&&Double.isFinite(max)&&max>0&&Double.isFinite(v.getMagicule())
@@ -136,7 +146,7 @@ public enum SlayerZones implements AciApi.Adapter {
     }
     static boolean candidate(Mob a,ManasSkillInstance i){
         if(!flags()||busy(a))return false;var f=shape(a,i);
-        return live(a,a.getTarget(),i,f)&&(f!=GOLD_HOARD||ScopedGoldDevilCharge.ready(a,i)&&ScopedGoldDevil.clean(a,a.getTarget(),i))&&(f.healShare<=0||a.getHealth()<a.getMaxHealth()*.9f)&&budget(a,i,f);
+        return live(a,a.getTarget(),i,f)&&(!hazard(i)||ScopedSlayerHazards.pre(a,a.getTarget())&&ScopedGoldDevilCharge.ready(a,i))&&(f!=GOLD_HOARD||ScopedGoldDevilCharge.ready(a,i)&&ScopedGoldDevil.clean(a,a.getTarget(),i))&&(f.healShare<=0||a.getHealth()<a.getMaxHealth()*.9f)&&budget(a,i,f);
     }
     static boolean aim(Mob a,LivingEntity t,ManasSkillInstance i){
         if(!candidate(a,i)||a.getTarget()!=t||!t.onGround())return false;
@@ -156,7 +166,7 @@ public enum SlayerZones implements AciApi.Adapter {
         var f=shape(a,i);if(f==null)return false;
         var x=new Frame(a,foe,i,f,key,center(a,t,f));ACTIVE.set(x);
         try{
-            if(x.f==GOLD_HOARD)return ScopedGoldDevilCharge.release(a,t,i,key,stock)&&x.paid&&x.queued;
+            if(x.f==GOLD_HOARD||hazard(i))return ScopedGoldDevilCharge.release(a,t,i,key,stock)&&x.paid&&x.queued;
             stock.run();return x.paid&&x.queued;
         }
         catch(Declined stopped){return false;}
@@ -165,7 +175,7 @@ public enum SlayerZones implements AciApi.Adapter {
     private static boolean armed(Frame x){
         var slots=TensuraStorages.getAbilityFrom(x.a);
         if(busy(x.a)||!live(x.a,x.t,x.i,x.f)||slots==null||!slots.isAbilityInActivePreset(x.key,x.i.getSkill(),0))return false;
-        return (x.f!=GOLD_HOARD||ScopedGoldDevil.clean(x.a,x.t,x.i))&&picking(x.a,x.t,x.center,x.f);
+        return (!hazard(x.i)||x.queued||ScopedSlayerHazards.pre(x.a,x.t)||ScopedSlayerHazards.owns(x.striker,x.a,x.t))&&(x.f!=GOLD_HOARD||ScopedGoldDevil.clean(x.a,x.t,x.i))&&picking(x.a,x.t,x.center,x.f);
     }
     public static boolean scoped(LivingEntity a){var x=ACTIVE.get();return x!=null&&x.a==a;}
     public static void dispatch(LivingEntity a,ManasSkillInstance i,int key,int mode,Runnable stock){
@@ -183,19 +193,19 @@ public enum SlayerZones implements AciApi.Adapter {
         if(!x.entered||!x.dispatch||x.i!=i||mode!=0||x.paying||x.paid||!armed(x)||!budget(x.a,x.i,x.f))return true;
         x.paying=true;
         try{
-            if(x.f!=GOLD_HOARD){boolean failed=stock.getAsBoolean();x.paid=!failed;return failed;}
+            if(x.f!=GOLD_HOARD&&!hazard(i)){boolean failed=stock.getAsBoolean();x.paid=!failed;return failed;}
             if(!ScopedGoldDevilCharge.released(a))return true;
             var ep=TensuraStorages.getExistenceFrom(a);if(ep==null||!Double.isFinite(ep.getAura())||!Double.isFinite(ep.getMagicule()))return true;
             double mp=ep.getMagicule(),ap=ep.getAura();
-            x.paid=!stock.getAsBoolean()&&ep==TensuraStorages.getExistenceFrom(a)&&Math.abs(mp-ep.getMagicule()-16000)<1.e-5&&ap==ep.getAura();
+            x.paid=!stock.getAsBoolean()&&ep==TensuraStorages.getExistenceFrom(a)&&Math.abs(mp-ep.getMagicule()-x.f.cost)<1.e-5&&ap==ep.getAura();
             return !x.paid;
         }finally{x.paying=false;}
     }
     public static boolean cast(SlayerArts.Striker k,BooleanSupplier stock){
         var x=ACTIVE.get();if(x==null||x.a!=k.caster())return stock.getAsBoolean();
-        if(!x.paid||!x.dispatch||!x.entered||x.striker!=null||x.i!=k.instance()||x.i.getSkill()!=k.magic()||k.mode()!=0||SlayerHazards.school(k.element())
+        if(!x.paid||!x.dispatch||!x.entered||x.striker!=null||x.i!=k.instance()||x.i.getSkill()!=k.magic()||k.mode()!=0||SlayerHazards.school(k.element())&&!hazard(x.i)
             ||!x.i.getSkillId().equals(k.spell().location())||!Float.isFinite(k.scale())||k.scale()<=.25f||k.scale()>4||!armed(x))return false;
-        x.striker=k;try{return stock.getAsBoolean()&&x.queued;}finally{x.striker=null;}
+        x.striker=k;try{return ScopedSlayerHazards.cast(k,x.a,x.t,x.f.duration,()->stock.getAsBoolean()&&x.queued);}finally{x.striker=null;}
     }
     public static boolean enqueue(SlayerArts.Striker k,Object task,Vec3 center,int travel,BooleanSupplier stock){
         if(!flags()||!(k.caster() instanceof Mob a)||a.getClass()!=GoblinEntity.class
@@ -215,7 +225,7 @@ public enum SlayerZones implements AciApi.Adapter {
     }
     private static boolean valid(Lease p){
         Frame f=p.frame;long age=p.world.l.getGameTime()-p.world.born;
-        return !p.revoked&&f.a.level()==p.world.l&&age>=0&&age<p.world.travel&&live(f.a,f.t,f.i,f.f)
+        return !p.revoked&&(!hazard(f.i)||ScopedSlayerHazards.late(p.key,f.t))&&f.a.level()==p.world.l&&age>=0&&age<p.world.travel&&live(f.a,f.t,f.i,f.f)
             &&p.world.l.hasChunkAt(BlockPos.containing(f.center))
             &&DragonSlayerKit.inside(f.t,f.center,f.f.radius);
     }

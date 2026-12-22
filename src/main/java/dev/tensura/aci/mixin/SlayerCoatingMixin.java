@@ -28,4 +28,12 @@ abstract class SlayerCoatingMixin {
     }
     @Inject(method="tickAll",at=@At("HEAD"))
     private static void aci$expire(MinecraftServer s,CallbackInfo ci){SlayerCoatings.sweep(ARMS,s);}
+    @WrapOperation(method="onMelee",require=1,at=@At(value="INVOKE",target="Lcom/github/hvnbael/trnightmare/ability/magic/slayer/SlayerArts;queueHit(Lcom/github/hvnbael/trnightmare/ability/magic/slayer/SlayerArts$Striker;Lnet/minecraft/world/entity/LivingEntity;F)V"))
+    private static void aci$schoolNativeQueue(SlayerArts.Striker k,LivingEntity t,float amount,Operation<Void> stock){
+        if(SlayerCoatings.contact(k,t,amount))stock.call(k,t,amount);
+    }
+    @WrapOperation(method="onMelee",require=1,at=@At(value="INVOKE",target="Lcom/github/hvnbael/trnightmare/ability/magic/slayer/SlayerForms;touch(Lcom/github/hvnbael/trnightmare/ability/magic/slayer/SlayerArts$Striker;Lnet/minecraft/world/entity/LivingEntity;FF)V"))
+    private static void aci$schoolNativeTouch(SlayerArts.Striker k,LivingEntity t,float amount,float duration,Operation<Void> stock){
+        if(SlayerCoatings.contact(k,t,amount))stock.call(k,t,amount,duration);
+    }
 }

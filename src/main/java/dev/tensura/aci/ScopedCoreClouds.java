@@ -336,7 +336,7 @@ public enum ScopedCoreClouds implements AciApi.Adapter {
             ||b.getMpCost()!=d.lane.cost||b.getApCost()!=0||b.getSecondaryDamage()!=0||b.getBurnTicks()!=0
             ||!(d.lane==HEAL?b.getClass()==HealingRainEntity.class&&((HealingRainEntity)b).getPercentageHeal()==0
                :d.lane==DUST?dustBody(b,d)
-               :d.lane.antiArea()?antiBody(b,d,a,tgt(d))
+               :d.lane.antiArea()?a instanceof Mob actor&&antiBody(b,d,actor,tgt(d))
                :d.lane==SLEEP?b.getClass()==SleepMistCloud.class&&((SleepMistCloud)b).getHeight()==1
                     &&((SleepMistCloud)b).getTickEachHit()==20&&b.getMobEffect()!=null
                     &&b.getMobEffect().is(TensuraMobEffects.getReference(TensuraMobEffects.PARALYSIS))

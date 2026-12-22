@@ -144,13 +144,13 @@ public enum ScopedNativeLightVolley implements AciApi.Adapter {
     static boolean press(Mob a,LivingEntity target,ManasSkillInstance i,int key,BooleanSupplier original){
         if(!(target instanceof Mob t)||FRAME.get()!=null||PREPARED.containsKey(a)
             ||PREPARED.size()+ACTIVE.size()>=MAX_VOLLEYS||!aim(a,t,i))return false;
-        var storage=TensuraStorages.getAbilityFrom(a);
-        if(storage==null||!storage.getHeldSkills().isEmpty()||!storage.isAbilityInActivePreset(key,i.getSkill(),0))return false;
+        var storage=TensuraStorages.getAbilityFrom(a);var book=SkillAPI.getSkillsFrom(a);
+        if(storage==null||book==null||!book.getHeldSkills().isEmpty()||!storage.isAbilityInActivePreset(key,i.getSkill(),0))return false;
         var p=new Prepared((ServerLevel)a.level(),t,i,key);PREPARED.put(a,p);
         boolean accepted=false;
         try{
             if(!original.getAsBoolean()||p.revoked||!stable(a,t,i))return false;
-            for(var held:storage.getHeldSkills())if(held.getMode()==0&&held.getKeyNumber()==key&&held.getSkill()==i.getSkill()){
+            for(var held:book.getHeldSkills())if(held.getMode()==0&&held.getKeyNumber()==key&&held.getSkill()==i.getSkill()){
                 if(p.held!=null)return false;
                 p.held=held;
             }
@@ -199,10 +199,10 @@ public enum ScopedNativeLightVolley implements AciApi.Adapter {
     }
     static boolean release(Mob a,LivingEntity t,ManasSkillInstance i,int key,Runnable original){
         if(FRAME.get()!=null||!(t instanceof Mob foe)||!aim(a,t,i))return false;
-        var prep=PREPARED.get(a);var storage=TensuraStorages.getAbilityFrom(a);
+        var prep=PREPARED.get(a);var storage=TensuraStorages.getAbilityFrom(a);var book=SkillAPI.getSkillsFrom(a);
         if(prep==null||prep.revoked||prep.skill!=i||prep.foe!=t||prep.key!=key||prep.world!=a.level()
             ||prep.world.getGameTime()-prep.born>CAST+4||prep.held==null||prep.held.getDuration()!=CAST
-            ||storage==null||!storage.getHeldSkills().contains(prep.held))return false;
+            ||storage==null||book==null||!book.getHeldSkills().contains(prep.held))return false;
         var f=new Cast(a,foe,i,key);
         if(!commit(f)||!opportunity(f))return false;
         FRAME.set(f);

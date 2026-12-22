@@ -91,7 +91,7 @@ public enum ScopedMysticCounter implements AciApi.Adapter {
         }catch(ReflectiveOperationException|RuntimeException|LinkageError unavailable){return false;}
     }
     private static boolean qualified(Mob a,Mob t,ManasSkillInstance i){
-        if(!matches(i)||effect()==null||!(effect().value() instanceof Guard)||a.getClass()!=GoblinEntity.class||t.getClass()!=Zombie.class||!(a.level() instanceof ServerLevel w)
+        if(!matches(i)||effect()==null||!(effect().value() instanceof Guard)||(a.getClass()!=GoblinEntity.class&&!VerifiedLanes.fieldAddonInput(a,t,i))||t.getClass()!=Zombie.class||!(a.level() instanceof ServerLevel w)
             ||!w.getServer().isSameThread()||t.level()!=w||w.getEntity(a.getUUID())!=a||w.getEntity(t.getUUID())!=t
             ||!a.isAlive()||!t.isAlive()||a.isRemoved()||t.isRemoved()||a.isBaby()||t.isBaby()||a.isNoAi()||t.isNoAi()
             ||a.isPassenger()||a.isVehicle()||t.isPassenger()||t.isVehicle()||t.isInvulnerable()||!t.isPickable()
@@ -122,6 +122,7 @@ public enum ScopedMysticCounter implements AciApi.Adapter {
     public int mode(){return 1;}
     public double range(Mob a,ManasSkillInstance i){return 4;}
     public double priority(){return 72;}
+    public int castTicks(Mob a,ManasSkillInstance i){return 0;}
     public boolean pressed(){return true;}
     public LivingEntity select(Mob a,ManasSkillInstance i){return a.getTarget();}
     public boolean eligible(Mob a,LivingEntity t,ManasSkillInstance i){return t==a.getTarget()&&candidate(a,i);}
@@ -207,7 +208,10 @@ public enum ScopedMysticCounter implements AciApi.Adapter {
         return original.getAsBoolean();
     }
     static void pre(EntityTickEvent.Pre e){
-        if(!(e.getEntity() instanceof GoblinEntity a)||a.getClass()!=GoblinEntity.class||!(a.level() instanceof ServerLevel w)
+        if(!(e.getEntity() instanceof Mob a)
+            ||(a.getClass()!=GoblinEntity.class&&a.getClass()!=io.github.manasmods.tensura.entity.monster.OrcEntity.class
+                &&a.getClass()!=io.github.manasmods.tensura.entity.monster.LizardmanEntity.class)
+            ||!(a.level() instanceof ServerLevel w)
             ||!w.getServer().isSameThread()||!net.neoforged.fml.ModList.get().isLoaded("mysticism"))return;
         var type=effect();if(type==null)return;
         var f=LEASES.get(a);

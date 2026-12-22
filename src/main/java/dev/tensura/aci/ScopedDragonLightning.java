@@ -64,7 +64,7 @@ public enum ScopedDragonLightning implements AciApi.Adapter {
             ||w.getEntity(a.getUUID())!=a||w.getEntity(t.getUUID())!=t||t.level()!=w||!noTerrain(w)||a.getTarget()!=t||((Mob)t).getTarget()!=a
             ||!Combat.eligibleBaseDelayedAttack(a,t)||!Combat.ordinaryMovementMob(a)||StockCastOwnership.blocksAci(a)
             ||!NativeOwnership.confirmedUnowned(a)||!NativeOwnership.confirmedUnowned(t)||!NativeOwnership.singleOwnerLane(a,t,null)
-            ||SerpentLance.summoned(a)||SerpentLance.summoned(t)||a.isBaby()||t.isBaby()||a.isNoAi()||((Mob)t).isNoAi()
+            ||SerpentLance.summoned(a)||SerpentLance.summoned((Mob)t)||a.isBaby()||t.isBaby()||a.isNoAi()||((Mob)t).isNoAi()
             ||a.isSleeping()||a.isPassenger()||a.isVehicle()||a.isUsingItem()||a.isShiftKeyDown()||!a.onGround()||a.isInWaterOrBubble()
             ||t.isInvulnerable()||!t.isPickable()||a.distanceToSqr(t)<4||a.distanceToSqr(t)>576||!a.hasLineOfSight(t)
             ||w.getNearestPlayer(a,48)!=null||w.getNearestPlayer(t,48)!=null||i.isTemporarySkill()||i.isSubInstance()||i.shouldRemove()

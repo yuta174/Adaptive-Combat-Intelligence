@@ -8,21 +8,10 @@ import net.minecraft.world.entity.Mob;
 
 final class Progression {
     static boolean attempt(Mob e) {
-        if (EvolutionApi.currentRace(e).isEmpty()) {
-            return Settings.bind && EvolutionApi.bindNativeRace(e);
-        }
+        if (EvolutionApi.currentRace(e).isEmpty()) return false;
         if (EvolutionApi.canAwaken(e,false)) return EvolutionApi.startHarvestFestival(e);
         if (EvolutionApi.canAwaken(e,true)) return EvolutionApi.awakenHero(e);
-        if (EvolutionApi.canAcquireDemonLordSeed(e)) return EvolutionApi.acquireDemonLordSeed(e);
-
-        var ready = EvolutionApi.paths(e).stream().filter(EvolutionApi.Path::ready)
-            .map(EvolutionApi.Path::id).filter(java.util.Objects::nonNull).distinct().toList();
-        var races = RaceAPI.getRaceFrom(e);
-        var current = races == null ? null : races.getRace().orElse(null);
-        var fallback = current == null || ready.size() <= 1 ? null : current.getDefaultEvolution(e);
-        var chosen = selectReady(ready, fallback == null ? null : fallback.getRegistryName());
-        // The owning provider rechecks requirements and performs the transaction.
-        return chosen != null && EvolutionApi.evolve(e,chosen);
+        return EvolutionApi.canAcquireDemonLordSeed(e)&&EvolutionApi.acquireDemonLordSeed(e);
     }
 
     /** Keep the native preferred path only when the NPC provider says it is ready. */

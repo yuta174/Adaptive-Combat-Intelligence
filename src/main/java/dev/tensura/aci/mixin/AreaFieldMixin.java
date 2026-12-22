@@ -25,8 +25,8 @@ import net.minecraft.world.entity.LivingEntity;
 public abstract class AreaFieldMixin extends TensuraProjectile {
     protected AreaFieldMixin(EntityType<? extends Projectile> type,Level level){super(type,level);}
 
-    @Override public boolean shouldBeSaved(){return !ScopedFields.marked(this)&&!OriginsHeldFields.marked(this)&&!dev.tensura.aci.ScopedCoreClouds.marked(this)&&super.shouldBeSaved();}
-    @Override public boolean saveAsPassenger(CompoundTag tag){return !ScopedFields.marked(this)&&!OriginsHeldFields.marked(this)&&!dev.tensura.aci.ScopedCoreClouds.marked(this)&&super.saveAsPassenger(tag);}
+    @Override public boolean shouldBeSaved(){return !dev.tensura.aci.ScopedMarionette.marked(this)&&!ScopedFields.marked(this)&&!OriginsHeldFields.marked(this)&&!dev.tensura.aci.ScopedCoreClouds.marked(this)&&super.shouldBeSaved();}
+    @Override public boolean saveAsPassenger(CompoundTag tag){return !dev.tensura.aci.ScopedMarionette.marked(this)&&!ScopedFields.marked(this)&&!OriginsHeldFields.marked(this)&&!dev.tensura.aci.ScopedCoreClouds.marked(this)&&super.saveAsPassenger(tag);}
 
     @Inject(method="tick",at=@At("HEAD"),cancellable=true)
     private void aci$discardGravity(CallbackInfo ci){

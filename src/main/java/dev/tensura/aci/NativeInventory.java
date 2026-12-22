@@ -72,7 +72,7 @@ final class NativeInventory {
             var storage = RaceAPI.getRaceFrom(mob);
             var race = storage == null ? null : storage.getRace().orElse(null);
             if (race == null) {
-                var origin=NativeOrigins.origin(mob);
+                var origin=NativeOrigins.manualOrigin(mob);
                 source.sendSystemMessage(Component.literal("No ManasCore race bound. Native origin candidate "
                     + (origin==null?"unavailable":origin.toString()) + ". Preview only."));
                 return 1;
@@ -95,8 +95,8 @@ final class NativeInventory {
                             .map(x -> x.getClass().getSimpleName()).distinct().sorted().toList().toString()
                         : "[provider-specific]";
                     source.sendSystemMessage(Component.literal(id + " · native progress " + progress
-                        + " · " + requirements + " · normal branch criteria "
-                        + (NormalBranches.accepts(race,mob,target)?"met":"unsupported or unmet")
+                        + " · " + requirements + " · manual race: "
+                        + ManualRaceEvolution.describe(mob,race,target)
                         + " · subject to actor and provider checks"));
                 } catch (RuntimeException | LinkageError incompatible) {
                     source.sendSystemMessage(Component.literal("Branch metadata unavailable from " + target.getClass().getName()));

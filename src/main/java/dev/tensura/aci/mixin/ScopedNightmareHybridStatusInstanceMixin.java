@@ -32,6 +32,7 @@ abstract class ScopedNightmareHybridStatusInstanceMixin implements ScopedNightma
     @WrapOperation(method="tick",at=@At(value="INVOKE",target="Lnet/minecraft/world/effect/MobEffect;applyEffectTick(Lnet/minecraft/world/entity/LivingEntity;I)Z"),require=1)
     private boolean aci$continueOnlyValid(MobEffect effect,LivingEntity t,int amp,Operation<Boolean> prior){
         var marker=ScopedNightmareHybridStatus.capture(t,(MobEffectInstance)(Object)this);
-        return !ScopedNightmareHybridStatus.mayTick(marker,t)||prior.call(effect,t,amp);
+        return !ScopedNightmareHybridStatus.mayTick(marker,t)
+            ||dev.tensura.aci.ScopedChangingStar.nativeStatusTick(t,(MobEffectInstance)(Object)this,amp,()->prior.call(effect,t,amp));
     }
 }

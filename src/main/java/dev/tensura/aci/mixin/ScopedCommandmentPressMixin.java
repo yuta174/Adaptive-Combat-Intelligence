@@ -6,7 +6,7 @@ import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-@Pseudo @Mixin(targets={ScopedCommandment.FAITH,ScopedCommandment.PURITY,ScopedCommandment.RETICENCE},remap=false)
+@Pseudo @Mixin(targets={ScopedCommandment.FAITH,ScopedCommandment.PURITY,ScopedCommandment.RETICENCE,ScopedCommandment.LOVE},remap=false)
 abstract class ScopedCommandmentPressMixin implements ScopedCommandment.NativeShape {
     @Inject(method="onPressed",at=@At("HEAD"),cancellable=true,require=1)
     private void aci$press(ManasSkillInstance i,LivingEntity a,int k,int m,CallbackInfo cb){

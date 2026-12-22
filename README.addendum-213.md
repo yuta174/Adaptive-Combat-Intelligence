@@ -1,0 +1,3 @@
+## .213: Reflection RC7 combined profile
+
+`experimentalCombinedReflection250=false` by default. Admits only core already-learned Fire Bolt, mode 0, via the existing exact tuned unowned Zombie default route when the independent 69-file manifest matches. It requires the separate, exact RC7 Projectile Reflection JAR under its original filename as the single file added to the exact historical 68. The original profile remains disjoint and unchanged. There is no broadened automation or grant of Amatsu or Sakanade, no Water Cutter/Healer expansion in this pairing, and no client parity qualification. Original ACI flight scope remains in force after RC7 changes the marked projectile’s owner; ACI retires that flight without rebound damage.

@@ -60,7 +60,7 @@ public enum ScopedNightmareRadial implements AciApi.Adapter {
             ||a.getTarget()!=t||((Mob)t).getTarget()!=a||!a.hasLineOfSight(t)||!a.onGround()||!t.onGround()
             ||!Combat.eligibleBaseDelayedAttack(a,t)||!Combat.ordinaryMovementMob(a)||StockCastOwnership.blocksAci(a)
             ||!NativeOwnership.singleOwnerLane(a,t,null)||!NativeOwnership.confirmedUnowned(a)||!NativeOwnership.confirmedUnowned(t)
-            ||SerpentLance.summoned(a)||SerpentLance.summoned(t)||a.isBaby()||t.isBaby()||a.isNoAi()||((Mob)t).isNoAi()
+            ||SerpentLance.summoned(a)||(!(t instanceof net.minecraft.world.entity.Mob)||SerpentLance.summoned((net.minecraft.world.entity.Mob)t))||a.isBaby()||t.isBaby()||a.isNoAi()||((Mob)t).isNoAi()
             ||a.isSleeping()||a.isPassenger()||a.isVehicle()||a.isUsingItem()||a.isInWaterOrBubble()||a.isShiftKeyDown()
             ||t.isInvulnerable()||a.distanceToSqr(t)>(radius-2D)*(radius-2D)||w.getNearestPlayer(a,42)!=null||w.getNearestPlayer(t,42)!=null
             ||i.isToggled()||i.isTemporarySkill()||i.shouldRemove()||i.isMastered(a)||i.getMastery()<0||!Double.isFinite(i.getMastery())||!i.canInteractSkill(a)

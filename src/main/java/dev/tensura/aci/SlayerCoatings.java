@@ -26,6 +26,21 @@ public enum SlayerCoatings implements AciApi.Adapter {
         "sand_devil_fang","wood_dragon_fist","space_devil_void_edge");
     private static final int DURATION=300;
     private static final double COST=6000;
+    private static ArcaneSpell hazardSpell(ManasSkillInstance i){
+        if(!Settings.scopedHazardCoatings||i==null||i.getSkillId()==null||!"trnightmare".equals(i.getSkillId().getNamespace()))return null;
+        return switch(i.getSkillId().getPath()){
+            case "nuclear_god_half_life" -> ArcaneSpell.NUCLEAR_GOD_HALF_LIFE;
+            case "star_devil_fists" -> ArcaneSpell.STAR_DEVIL_FISTS;
+            default -> null;
+        };
+    }
+    static boolean hazard(ManasSkillInstance i){return hazardSpell(i)!=null;}
+    static long chargeBit(ManasSkillInstance i){var s=hazardSpell(i);return s==null?Long.MIN_VALUE:SlayerForms.chargeBit(s);}
+    static double fee(ManasSkillInstance i){return hazard(i)?COST:Double.NaN;}
+    static boolean hazardAuthority(Mob a,LivingEntity t,ManasSkillInstance i){
+        return hazard(i)&&live(a,t,i)&&!SlayerForms.armed(a)&&budget(a,i)&&ScopedSlayerHazards.pre(a,t,hazardSpell(i));
+    }
+
     private static final class Profile {
         static final boolean MATCH=OfflinePackProjectileProfile.matchesManifest("/aci/profiles/grimoire-250.sha256",11);
     }
@@ -45,8 +60,8 @@ public enum SlayerCoatings implements AciApi.Adapter {
     public static Set<String> ids(){return IDS;}
     static SlayerCoatings adapter(ManasSkillInstance i){
         var id=i.getSkillId();
-        return id!=null&&id.getNamespace().equals("trnightmare")&&IDS.contains(id.getPath())
-            &&Settings.enabled&&Settings.verifiedDefaults&&Settings.scopedSlayerCoatings&&Settings.nightmaresMagic
+        return id!=null&&id.getNamespace().equals("trnightmare")&&(IDS.contains(id.getPath())&&Settings.scopedSlayerCoatings||hazard(i))
+            &&Settings.enabled&&Settings.verifiedDefaults&&Settings.nightmaresMagic
             &&!Settings.legacyNativeAdapters&&Profile.MATCH&&StockCastOwnership.pinnedPair()
             &&i.getModes()==1&&i.getSkill().getClass().getName().equals(TYPE)?INPUT:null;
     }
@@ -55,6 +70,9 @@ public enum SlayerCoatings implements AciApi.Adapter {
         try{
             var magic=(ArcaneSlayerSpellMagic)i.getSkill();
             if(!i.getSkillId().equals(magic.spell().location())||!(SlayerForms.art(magic.spell()) instanceof ArmsArt c)||c.getClass()!=ArmsArt.class)return false;
+            if(hazard(i)&&(magic.spell()!=hazardSpell(i)||magic.getCastingTime(i,a)!=1||magic.getAuraCost(a,i,0)!=0D
+                ||!VerifiedLanes.pinnedCore()||!ScopedSlayerHazards.configured(magic.spell())
+                ||!SlayerHazards.school(magic.spell().element())))return false;
             return c.magiculeCost==COST&&c.cooldown==25&&c.durationSeconds==15&&c.bonusDamage==40&&c.bonusShare==.3
                 &&c.effectSeconds==3&&magic.getMagiculeCost(a,i,0)==COST&&magic.getDefaultCastTime()==0
                 &&magic.getCastingTime(i,a)>=0&&magic.getCastingTime(i,a)<=1
@@ -65,6 +83,10 @@ public enum SlayerCoatings implements AciApi.Adapter {
         if(a.getClass()!=GoblinEntity.class||!(a.level() instanceof ServerLevel l)||!l.getServer().isSameThread()
             ||t==null||t.getClass()!=Zombie.class||t.level()!=l||l.getEntity(a.getUUID())!=a||l.getEntity(t.getUUID())!=t
             ||a.getTarget()!=t||((Mob)t).getTarget()!=a||((Mob)t).isNoAi()||t.isInvulnerable()||!t.isPickable()
+            ||hazard(i)&&(StockCastOwnership.blocksAci(a)||StockCastOwnership.blocksAci((Mob)t)
+                ||l.getNearestPlayer(a,48)!=null||l.getNearestPlayer(t,48)!=null||i.isSubInstance()||a.isPassenger()||a.isVehicle()
+                ||NativeOrigins.changing((Mob)t)||SerpentLance.summoned(a)||SerpentLance.summoned((Mob)t)
+                ||SlayerArts.toggled(a,ArcaneSpell.NUCLEAR_GOD_CRITICAL_MASS))
             ||!Combat.eligibleBaseDelayedAttack(a,t)||!Combat.ordinaryMovementMob(a)||a.isBaby()||t.isBaby()
             ||a.isInWaterOrBubble()||t.isPassenger()||t.isVehicle()||!a.hasLineOfSight(t)||a.distanceToSqr(t)>36
             ||Math.abs(a.getY()-t.getY())>1.2||a.isShiftKeyDown()||a.isUsingItem()||a.isSleeping()||l.getNearestPlayer(a,32)!=null
@@ -80,6 +102,7 @@ public enum SlayerCoatings implements AciApi.Adapter {
             &&state.getMagicule()>=COST+.1*max&&!i.onCoolDown(0)&&i.canActivateSkill(a,0);
     }
     static boolean candidate(Mob a,ManasSkillInstance i){
+        if(hazard(i))return hazardAuthority(a,a.getTarget(),i)&&ScopedGoldDevilCharge.ready(a,i);
         return Settings.scopedSlayerCoatings&&live(a,a.getTarget(),i)&&!SlayerForms.armed(a)&&budget(a,i);
     }
     static boolean aim(Mob a,LivingEntity t,ManasSkillInstance i){
@@ -96,7 +119,10 @@ public enum SlayerCoatings implements AciApi.Adapter {
     static boolean release(Mob a,LivingEntity t,ManasSkillInstance i,int key,Runnable stock){
         if(ACTIVE.get()!=null||!aim(a,t,i)||!(t instanceof Mob foe))return false;
         var f=new Frame(a,foe,i,key);ACTIVE.set(f);
-        try{stock.run();return f.paid&&f.installed;}
+        try{
+            if(hazard(i))return ScopedGoldDevilCharge.release(a,t,i,key,stock)&&f.paid&&f.installed&&i.getCoolDown(0)==25;
+            stock.run();return f.paid&&f.installed;
+        }
         catch(Declined stopped){return false;}
         finally{ACTIVE.remove();}
     }
@@ -119,19 +145,30 @@ public enum SlayerCoatings implements AciApi.Adapter {
         var f=ACTIVE.get();if(f==null||f.a!=a)return stock.getAsBoolean();
         if(!f.entered||!f.dispatch||f.i!=i||mode!=0||f.paying||f.paid||!ready(f)||!budget(f.a,f.i))return true;
         f.paying=true;
-        try{boolean failed=stock.getAsBoolean();f.paid=!failed;return failed;}finally{f.paying=false;}
+        try{
+            if(!hazard(i)){boolean failed=stock.getAsBoolean();f.paid=!failed;return failed;}
+            if(!ScopedGoldDevilCharge.released(a)||!hazardAuthority(f.a,f.t,i))return true;
+            var ep=TensuraStorages.getExistenceFrom(a);
+            if(ep==null||!Double.isFinite(ep.getAura())||!Double.isFinite(ep.getMagicule()))return true;
+            double mp=ep.getMagicule(),ap=ep.getAura();
+            f.paid=!stock.getAsBoolean()&&TensuraStorages.getExistenceFrom(a)==ep&&Math.abs(mp-ep.getMagicule()-COST)<1.e-5&&ap==ep.getAura();
+            return !f.paid;
+        }finally{f.paying=false;}
     }
     public static boolean cast(SlayerArts.Striker k,BooleanSupplier stock){
         var f=ACTIVE.get();if(f==null||f.a!=k.caster())return stock.getAsBoolean();
         if(!f.paid||!f.dispatch||!f.entered||f.striker!=null||f.i!=k.instance()||f.i.getSkill()!=k.magic()||k.mode()!=0
             ||!f.i.getSkillId().equals(k.spell().location())||!Float.isFinite(k.scale())||k.scale()<=.25f||k.scale()>4||!ready(f))return false;
-        f.striker=k;return stock.getAsBoolean()&&f.installed;
+        f.striker=k;
+        return hazard(f.i)
+            ?ScopedSlayerHazards.cast(k,f.a,f.t,DURATION,()->stock.getAsBoolean()&&f.installed)
+            :stock.getAsBoolean()&&f.installed;
     }
     public static Object install(SlayerArts.Striker k,Object id,Object record,int duration,Supplier<Object> stock){
         var f=ACTIVE.get();boolean ours=f!=null&&f.a==k.caster();
         if(ours&&(!f.paid||f.striker!=k||f.installed||!f.a.getUUID().equals(id)||duration!=DURATION
                 ||!record.getClass().getName().equals(TYPE.replace("ArcaneSlayerSpellMagic","SlayerForms$Arms"))
-                ||!ready(f)))throw new Declined();
+                ||!ready(f)||hazard(f.i)&&!ScopedSlayerHazards.owns(k,f.a,f.t)))throw new Declined();
         Object old=stock.get();var prior=STATES.get(old);
         if(prior!=null)prior.revoked=true;
         if(ours){
@@ -141,7 +178,8 @@ public enum SlayerCoatings implements AciApi.Adapter {
     }
     private static boolean valid(Lease p){
         Frame f=p.f;long age=f.l.getGameTime()-p.start;
-        return !p.revoked&&f.a.level()==f.l&&age>=0&&age<=DURATION&&SlayerForms.armed(f.a)&&live(f.a,f.t,f.i);
+        return !p.revoked&&f.a.level()==f.l&&age>=0&&age<=DURATION&&SlayerForms.armed(f.a)&&live(f.a,f.t,f.i)
+            &&(!hazard(f.i)||ScopedSlayerHazards.owns(f.striker,f.a,f.t));
     }
     public static boolean melee(LivingEntity a,LivingEntity t,Object record){
         var p=STATES.get(record);if(p==null)return true;
@@ -154,7 +192,13 @@ public enum SlayerCoatings implements AciApi.Adapter {
         var p=PENDING.get(k);if(p==null)return stock.getAsBoolean();
         if(p.f.t!=t||p.lastContact==Long.MIN_VALUE||p.lastDamage>=p.lastContact||!valid(p)
             ||p.f.l.getGameTime()-p.lastContact>1)return false;
-        p.lastDamage=p.lastContact;return stock.getAsBoolean();
+        p.lastDamage=p.lastContact;
+        return hazard(p.f.i)?ScopedSlayerHazards.pendingHit(k,t,stock):stock.getAsBoolean();
+    }
+    public static boolean contact(SlayerArts.Striker k,LivingEntity t,float raw){
+        var p=PENDING.get(k);
+        return p==null||!hazard(p.f.i)||p.f.striker==k&&p.f.t==t&&p.lastContact==p.f.l.getGameTime()
+            &&Float.isFinite(raw)&&raw>0F&&valid(p);
     }
     public static void sweep(Map<?,?> nativeCoats,MinecraftServer server){
         if(STATES.isEmpty()&&PENDING.isEmpty()||!server.isSameThread())return;

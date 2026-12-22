@@ -1,4 +1,5 @@
 package dev.tensura.aci;
+import io.github.manasmods.tensura.util.EnergyHelper;
 
 import com.github.hvnbael.trnightmare.config.ability.magic.NightmareFireDragonMagicConfig;
 import com.github.hvnbael.trnightmare.config.ability.magic.NightmareLightningDragonMagicConfig;

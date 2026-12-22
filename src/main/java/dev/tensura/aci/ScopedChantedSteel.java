@@ -1,5 +1,7 @@
 package dev.tensura.aci;
 
+import net.minecraft.world.phys.Vec3;
+
 import com.github.hvnbael.trnightmare.ability.magic.earth.steel.SteelMagic;
 import com.github.hvnbael.trnightmare.ability.magic.DragonSlayerKit;
 import com.github.hvnbael.trnightmare.config.ability.magic.NightmareBloodMagicConfig;
@@ -179,7 +181,7 @@ public enum ScopedChantedSteel implements AciApi.Adapter {
             ||i.isTemporarySkill()||i.shouldRemove()||i.isToggled()||i.getMastery()<0||i.isMastered(a)
             ||!i.canInteractSkill(a)||shape(a,i)!=lane)return false;
         if(lane.extended()&&(i.isSubInstance()||!a.isAlive()||!t.isAlive()||!a.canAttack(t)||!((Mob)t).canAttack(a)
-            ||SerpentLance.summoned(a)||SerpentLance.summoned(t)||NativeOrigins.changing((Mob)t)||a.isPassenger()||t.isPassenger()
+            ||SerpentLance.summoned(a)||SerpentLance.summoned((Mob)t)||NativeOrigins.changing((Mob)t)||a.isPassenger()||t.isPassenger()
             ||a.isVehicle()||t.isVehicle()||a.isInLiquid()||t.isInLiquid()||l.getNearestPlayer(a,64)!=null||l.getNearestPlayer(t,64)!=null
             ||lane==Lane.SWING&&(t.getType().is(io.github.manasmods.tensura.data.TensuraEntityTags.NO_FORCED_MOVE)
                 ||com.github.hvnbael.trnightmare.ability.magic.dualdragon.DualDragon.steelReach(a)!=0D)))return false;

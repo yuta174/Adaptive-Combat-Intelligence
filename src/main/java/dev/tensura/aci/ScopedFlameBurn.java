@@ -43,6 +43,7 @@ public final class ScopedFlameBurn {
     // A setter invocation at any other call site transfers control to the foreign writer,
     // even when it writes the same value. Never restore over that write.
     public static void observeSetter(Entity destination,int ticks) {
+        ScopedMysticSpark.observeFire(destination,ticks,false);
         var w=WRITE.get();
         if(w!=null&&w.target==destination){
             if(!w.observed&&w.value==ticks){w.observed=true;return;}
@@ -75,7 +76,7 @@ public final class ScopedFlameBurn {
         return ScopedFlameJails.allow(body,t)&&permitsCounter(body,t);
     }
     static boolean permitsCounter(Object body,Entity t){
-        if(t==null||t.getClass()!=Zombie.class||!(t instanceof CounterHook)||!(t instanceof RelayHook)
+        if(t==null||!(t instanceof CounterHook)||!((t.getClass()==Zombie.class&&t instanceof RelayHook)||ScopedSwordHorn.ownBurn(body,t)||ScopedBrilliantFlame.ownBurn(body,t)||ScopedSunCircle.ownBurn(body,t))
             ||!(t.level() instanceof ServerLevel w)||!w.getServer().isSameThread()||!noGrief(w)||t.fireImmune())return false;
         var previous=valid(t);
         if(previous!=null)return previous.body==body;
@@ -90,6 +91,10 @@ public final class ScopedFlameBurn {
             if(changed==actor&&next!=b.target||changed==b.target&&next!=actor)relinquish(b,true);
         }
     }
+    static void revokeSpark(Entity changed,Entity next){
+        for(var b:snapshot())if(b.body instanceof ScopedMysticSpark.BurnOwner owner&&owner.affected(changed,next))
+            relinquish(b,true);
+    }
     static void nativeIgnition(Object body,LivingEntity t,int ticks,BooleanSupplier provenance,Runnable stock){
         if(ticks<1||ticks>200||!permitsCounter(body,t)||provenance==null||!provenance.getAsBoolean())return;
         var w=(ServerLevel)t.level();var previous=owned(t);
@@ -101,6 +106,7 @@ public final class ScopedFlameBurn {
         }
     }
     public static void nativeSet(Entity body,Entity target,int ticks,Runnable stock) {
+        if(ScopedMagmaSurge.marked(body)){ScopedMagmaSurge.fire(body,target,ticks,stock);return;}
         boolean breath=ScopedSharedFlameBreath.marked(body);
         if(!breath&&!ScopedFlameJails.marked(body)){stock.run();return;}
         if(ticks!=TICKS||!(target instanceof LivingEntity t)||!accepts(body,t)) return;
@@ -115,6 +121,7 @@ public final class ScopedFlameBurn {
         }
     }
     public static void externalLoad(Entity e){
+        ScopedMysticSpark.observeFire(e,0,true);
         var b=owned(e);if(b!=null)OWNED.remove(b.target,b);
         var w=WRITE.get();if(w!=null&&w.target==e)w.foreign=true;
     }

@@ -37,6 +37,7 @@ public final class TouchStatusLease {
         FATAL("tensura_aci_fatal_poison_v1",TouchContact.POISON_ID,PoisonSkill.class),
         CORROSION("tensura_aci_corrosion_v1",TouchContact.CORROSION_ID,CorrosionSkill.class),
         WITHER("tensura_aci_corrosion_wither_v1",TouchContact.CORROSION_ID,CorrosionSkill.class),
+        FIELD_CORROSION("tensura_aci_field_corrosion_v1",TouchContact.CORROSION_ID,CorrosionSkill.class),
         MYSTIC_CORROSION("tensura_aci_mystic_corrosion_v1",ScopedMysticToxins.ID,null);
         final String mark;
         final ResourceLocation skillId;
@@ -47,14 +48,14 @@ public final class TouchStatusLease {
         public Holder<MobEffect> type(){
             return switch(this){
                 case FATAL -> TensuraMobEffects.getReference(TensuraMobEffects.FATAL_POISON);
-                case CORROSION,MYSTIC_CORROSION -> TensuraMobEffects.getReference(TensuraMobEffects.CORROSION);
+                case CORROSION,FIELD_CORROSION,MYSTIC_CORROSION -> TensuraMobEffects.getReference(TensuraMobEffects.CORROSION);
                 case WITHER -> MobEffects.WITHER;
             };
         }
         ResourceKey<DamageType> damage(){
             return switch(this){
                 case FATAL -> TensuraDamageTypes.FATAL_POISON;
-                case CORROSION,MYSTIC_CORROSION -> TensuraDamageTypes.CORROSION;
+                case CORROSION,FIELD_CORROSION,MYSTIC_CORROSION -> TensuraDamageTypes.CORROSION;
                 case WITHER -> DamageTypes.WITHER;
             };
         }
@@ -62,6 +63,7 @@ public final class TouchStatusLease {
             return switch(this){
                 case FATAL -> Settings.fatalPoison;
                 case CORROSION -> Settings.corrosion;
+                case FIELD_CORROSION -> ScopedFieldCorrosion.enabled();
                 case MYSTIC_CORROSION -> ScopedMysticToxins.enabled();
                 case WITHER -> Settings.corrosionWither;
             };
@@ -169,7 +171,7 @@ public final class TouchStatusLease {
     /** Native unmarked effects bypass ACI policy, including after a real unmarked refresh. */
     public static Pulse capture(Kind kind,MobEffectInstance nativeInstance){
         var selected=markedKind(nativeInstance);
-        return selected!=null&&(selected==kind||selected.mystic()&&selected.type().equals(kind.type()))
+        return selected!=null&&(selected==kind||(selected.mystic()||selected==Kind.FIELD_CORROSION)&&selected.type().equals(kind.type()))
             ?new Pulse(selected,nativeInstance,meta(nativeInstance).tensura$getTag().get(selected.mark).copy()):null;
     }
 
@@ -179,7 +181,7 @@ public final class TouchStatusLease {
 
     public static boolean mayWear(Pulse pulse,LivingEntity victim,DamageSource source,int amount,
             EquipmentSlot slot,ItemStack item){
-        return pulse==null||(pulse.kind==Kind.CORROSION||pulse.kind==Kind.MYSTIC_CORROSION)&&amount==15*(pulse.effect.getAmplifier()+1)
+        return pulse==null||(pulse.kind==Kind.CORROSION||pulse.kind==Kind.FIELD_CORROSION||pulse.kind==Kind.MYSTIC_CORROSION)&&amount==15*(pulse.effect.getAmplifier()+1)
             &&victim.getItemBySlot(slot)==item&&!item.isEmpty()&&authorized(pulse,victim,source);
     }
 
@@ -189,7 +191,7 @@ public final class TouchStatusLease {
         var effect=victim.getEffect(kind.type());
         if(effect!=pulse.effect()||!marked(kind,effect)
                 ||!pulse.marker().equals(meta(effect).tensura$getTag().get(kind.mark)))return false;
-        if(!Settings.enabled||(!kind.mystic()&&!Settings.touchSkills)||!kind.enabled()||!ScopedFields.baseVersion()
+        if(!Settings.enabled||(!kind.mystic()&&kind!=Kind.FIELD_CORROSION&&!Settings.touchSkills)||!kind.enabled()||!ScopedFields.baseVersion()
                 ||!(victim instanceof Mob)||!victim.isAlive()||victim.isRemoved()
                 ||!BuiltInRegistries.ENTITY_TYPE.getKey(victim.getType()).getNamespace().equals("minecraft")
                 ||!kind.permits(victim)||RaceUtils.isSpiritual(victim)
@@ -215,7 +217,7 @@ public final class TouchStatusLease {
                 ||!Objects.equals(Combat.owner(actor),owner)||!Combat.eligibleDelayedTouch(actor,victim))return false;
         var skills=SkillAPI.getSkillsFrom(actor);
         var skill=skills==null?null:skills.getSkill(kind.skillId).orElse(null);
-        return skill!=null&&skill.getSkill()==slot.getSkill()&&kind.matchesMastery(skill,actor)&&(kind.mystic()?ScopedMysticToxins.residue(actor,victim,skill,kind):TouchContact.authorizedSkill(actor,skill));
+        return skill!=null&&skill.getSkill()==slot.getSkill()&&kind.matchesMastery(skill,actor)&&(kind==Kind.FIELD_CORROSION?ScopedFieldCorrosion.residue(actor,victim,skill):kind.mystic()?ScopedMysticToxins.residue(actor,victim,skill,kind):TouchContact.authorizedSkill(actor,skill));
     }
 
     private TouchStatusLease(){}

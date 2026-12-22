@@ -14,9 +14,12 @@ abstract class DragonForceSetterMixin {
     private void aci$disownExternalToggle(boolean on,CallbackInfo ci){
         dev.tensura.aci.ScopedCorePaidDodge.set((ManasSkillInstance)(Object)this,on);
         dev.tensura.aci.ScopedGravitySmash.setter((ManasSkillInstance)(Object)this,on);
+        dev.tensura.aci.ScopedCompanionDragonForce.setter((ManasSkillInstance)(Object)this,on);
         DragonForceModes.setter((ManasSkillInstance)(Object)this,on);
         MysticismElementalToggles.noticeSetter((ManasSkillInstance)(Object)this,on);
         TrAddonResistances.noticeSetter((ManasSkillInstance)(Object)this,on);
+        dev.tensura.aci.CoreRegenerationStances.setter((ManasSkillInstance)(Object)this);
+        dev.tensura.aci.StarlightNativeStances.noticeSetter((ManasSkillInstance)(Object)this,on);
         AddonStudyToggles.noticeSetter((ManasSkillInstance)(Object)this,on);
         dev.tensura.aci.NightmareDefenseStances.notice((ManasSkillInstance)(Object)this);
         dev.tensura.aci.FoxStances.setter((ManasSkillInstance)(Object)this);

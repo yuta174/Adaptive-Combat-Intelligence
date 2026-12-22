@@ -5,6 +5,7 @@ import com.github.hvnbael.trnightmare.ability.magic.slayer.*;
 import com.github.hvnbael.trnightmare.config.ability.magic.NightmareSlayerArtsMagicConfig;
 import com.github.hvnbael.trnightmare.feature.dragonslayer.ArcaneSlayerElement;
 import dev.tensura.aci.mixin.ScopedDevilZerothQueues;
+import dev.tensura.aci.mixin.ScopedDevilZerothDefenseAccess;
 import io.github.manasmods.manascore.skill.api.*;
 import io.github.manasmods.tensura.entity.monster.GoblinEntity;
 import io.github.manasmods.tensura.registry.attribute.TensuraAttributes;
@@ -30,16 +31,21 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 public enum ScopedDevilZeroth implements AciApi.Adapter {
     INPUT;
     private static final String TYPE="com.github.hvnbael.trnightmare.ability.magic.slayer.ArcaneSlayerSpellMagic";
-    private static final String BOW="zeroth_destruction_bow", BURST="ice_devil_zeroth_destruction";
+    private static final String BOW="zeroth_destruction_bow", BURST="ice_devil_zeroth_destruction",
+        WALL="zeroth_ice_wall", SWORD="zeroth_long_sword";
     private enum Row {
-        BOW(20,18000,14,48,280,40,16), BURST(30,80000,60,32,800,60,15);
-        final int cast,cd,freeze,life;
+        BOW(ArcaneSpell.ZEROTH_DESTRUCTION_BOW,20,18000,14,48,280,40,16,256),
+        BURST(ArcaneSpell.ICE_DEVIL_ZEROTH_DESTRUCTION,30,80000,60,32,800,60,15,4096),
+        WALL(ArcaneSpell.ZEROTH_ICE_WALL,1,10000,16,5.5,0,0,120,0),
+        SWORD(ArcaneSpell.ZEROTH_LONG_SWORD,1,1500,20,4.5,0,0,300,0);
+        final ArcaneSpell spell;final int cast,cd,freeze,life;final long bit;
         final double cost,range;
         final float damage;
-        Row(int cast,double cost,int cd,double range,float damage,int freeze,int life) {
-            this.cast=cast;this.cost=cost;this.cd=cd;this.range=range;
+        Row(ArcaneSpell spell,int cast,double cost,int cd,double range,float damage,int freeze,int life,long bit) {
+            this.spell=spell;this.bit=bit;this.cast=cast;this.cost=cost;this.cd=cd;this.range=range;
             this.damage=damage;this.freeze=freeze;this.life=life;
         }
+        boolean defense(){return this==WALL||this==SWORD;}
     }
     public interface Body {
         ServerLevel aci$level();
@@ -67,7 +73,7 @@ public enum ScopedDevilZeroth implements AciApi.Adapter {
         final Mob actor,foe; final ServerLevel world; final ManasSkillInstance skill;
         final Row row; final int key; final Vec3 center,dir,origin;
         boolean dispatch,entered,paying,charged,committed,revoked;
-        SlayerArts.Striker striker; Object body; List<?> queue;
+        SlayerArts.Striker striker; Object body; List<?> queue;ScopedDevilZerothDefenses.Lease defensive;
         Frame(Mob a,Mob t,ManasSkillInstance i,Row r,int key){
             actor=a;foe=t;world=(ServerLevel)a.level();skill=i;row=r;this.key=key;
             center=t.position();dir=a.getLookAngle().normalize();origin=a.getEyePosition().add(dir).add(0,-.1,0);
@@ -78,25 +84,48 @@ public enum ScopedDevilZeroth implements AciApi.Adapter {
         boolean attempted,success,frozen,pushed;
         Lease(Frame f,Body b){this.f=f;body=b;born=f.world.getGameTime();}
     }
-    public static Set<String> ids(){return Set.of(BOW,BURST);}
-    private static boolean enabled(){
-        return Settings.enabled&&Settings.verifiedDefaults&&Settings.scopedDevilZeroth
-            &&Settings.nightmaresMagic&&!Settings.legacyNativeAdapters&&Profile.MATCH&&StockCastOwnership.pinnedPair();
+    public static Set<String> ids(){return Set.of(BOW,BURST,WALL,SWORD);}
+    private static boolean enabled(Row r){
+        return r!=null&&Settings.enabled&&Settings.verifiedDefaults&&(r.defense()?Settings.scopedDevilZerothDefenses:Settings.scopedDevilZeroth)
+            &&Settings.nightmaresMagic&&!Settings.legacyNativeAdapters&&Profile.MATCH&&VerifiedLanes.pinnedCore()&&StockCastOwnership.pinnedPair();
     }
-    static ScopedDevilZeroth adapter(ManasSkillInstance i){
-        var id=i.getSkillId();
-        return id!=null&&id.getNamespace().equals("trnightmare")&&ids().contains(id.getPath())&&enabled()
-            &&i.getModes()==1&&i.getSkill().getClass().getName().equals(TYPE)?INPUT:null;
+    private static Row exact(ManasSkillInstance i){
+        if(i==null||i.getSkillId()==null||!i.getSkillId().getNamespace().equals("trnightmare")
+            ||i.getModes()!=1||!i.getSkill().getClass().getName().equals(TYPE))return null;
+        return switch(i.getSkillId().getPath()){
+            case BOW->Row.BOW;case BURST->Row.BURST;case WALL->Row.WALL;case SWORD->Row.SWORD;default->null;
+        };
+    }
+    static ScopedDevilZeroth adapter(ManasSkillInstance i){return enabled(exact(i))?INPUT:null;}
+    static boolean chargeId(ManasSkillInstance i){return adapter(i)!=null;}
+    static int chargeTicks(ManasSkillInstance i){var r=exact(i);return r==null?-1:r.cast;}
+    static long chargeBit(ManasSkillInstance i){var r=exact(i);return r==null?Long.MIN_VALUE:r.bit;}
+    static boolean nativeChargeMatches(ManasSkillInstance i){
+        return i.getSkill() instanceof ScopedDevilZerothDefenseAccess.Chant c&&c.aci$nativeChargeBit()==chargeBit(i);
+    }
+    static double fee(ManasSkillInstance i){var r=exact(i);return r==null?Double.NaN:r.cost;}
+    static boolean chargeAuthority(Mob a,LivingEntity t,ManasSkillInstance i){
+        var r=shape(a,i);return r!=null&&live(a,t,i,r)&&(r.defense()
+            ?ScopedDevilZerothDefenses.pre(a,(Mob)t,r==Row.WALL):unfrozen(t));
     }
     private static Row shape(Mob a,ManasSkillInstance i){
         if(adapter(i)==null)return null;
         try{
             var m=(ArcaneSlayerSpellMagic)i.getSkill();var c=NightmareSlayerArtsMagicConfig.get();
-            var r=i.getSkillId().getPath().equals(BOW)?Row.BOW:Row.BURST;
-            var expected=r==Row.BOW?ArcaneSpell.ZEROTH_DESTRUCTION_BOW:ArcaneSpell.ICE_DEVIL_ZEROTH_DESTRUCTION;
-            if(m.spell()!=expected||m.element()!=ArcaneSlayerElement.ICE_DEVIL||!i.getSkillId().equals(expected.location())
+            var r=exact(i);var expected=r.spell;
+            if(!nativeChargeMatches(i)||m.spell()!=expected||m.element()!=ArcaneSlayerElement.ICE_DEVIL||!i.getSkillId().equals(expected.location())
                 ||m.getMagiculeCost(a,i,0)!=r.cost||m.getAuraCost(a,i,0)!=0||m.getCastingTime(i,a)!=r.cast
                 ||!SchoolSlayerArts.canStart(a,expected))return null;
+            if(r==Row.WALL){
+                var x=c.IceWall;
+                return m.getDefaultCastTime()==0&&x.magiculeCost==r.cost&&x.cooldown==r.cd&&x.durationTicks==r.life
+                    &&x.distance==2.5&&x.width==6&&x.height==4?r:null;
+            }
+            if(r==Row.SWORD){
+                var x=c.LongSword;
+                return m.getDefaultCastTime()==0&&x.magiculeCost==r.cost&&x.cooldown==r.cd&&x.durationSeconds*20==r.life
+                    &&x.reachBonus==2&&x.iceShare==.4?r:null;
+            }
             if(r==Row.BOW){
                 var s=c.DestructionBow;
                 return s.castTicks==r.cast&&s.magiculeCost==r.cost&&s.cooldown==r.cd&&s.range==r.range
@@ -108,6 +137,7 @@ public enum ScopedDevilZeroth implements AciApi.Adapter {
         }catch(RuntimeException|LinkageError unavailable){return null;}
     }
     private static boolean live(Mob a,LivingEntity t,ManasSkillInstance i,Row r){
+        if(r!=null&&r.defense())return t instanceof Mob foe&&ScopedDevilZerothDefenses.pair(a,foe,i,r==Row.WALL)&&shape(a,i)==r;
         if(r==null||a.getClass()!=GoblinEntity.class||!(a.level() instanceof ServerLevel l)||l.dimension()!=Level.OVERWORLD
             ||!l.getServer().isSameThread()||!(t instanceof Mob foe)||t.getClass()!=Zombie.class||t.level()!=l
             ||l.getEntity(a.getUUID())!=a||l.getEntity(t.getUUID())!=t||!l.hasChunkAt(a.blockPosition())||!l.hasChunkAt(t.blockPosition())
@@ -118,7 +148,7 @@ public enum ScopedDevilZeroth implements AciApi.Adapter {
             ||a.isShiftKeyDown()||a.isUsingItem()||a.isSleeping()||l.getNearestPlayer(a,PLAYER_GUARD)!=null
             ||NativeOrigins.changing(a)||DragonForceModes.carrying(a)||DemonChannels.busy(a)||SlayerHolds.busy(a)
             ||!NativeOwnership.confirmedUnowned(a)||!NativeOwnership.confirmedUnowned(foe)||!NativeOwnership.singleOwnerLane(a,foe,null)
-            ||i.isTemporarySkill()||i.shouldRemove()||i.isToggled()||i.getMastery()<0||!i.canInteractSkill(a)||shape(a,i)!=r)return false;
+            ||i.isTemporarySkill()||i.isSubInstance()||i.shouldRemove()||i.isToggled()||i.getMastery()<0||!i.canInteractSkill(a)||shape(a,i)!=r)return false;
         var s=SkillAPI.getSkillsFrom(a);
         return s!=null&&s.getSkill(i.getSkillId()).orElse(null)==i;
     }
@@ -135,6 +165,7 @@ public enum ScopedDevilZeroth implements AciApi.Adapter {
             BlockPos.containing(box.minX-1,box.minY-1,box.minZ-1),BlockPos.containing(box.maxX+1,box.maxY+1,box.maxZ+1));
     }
     private static boolean footprint(ServerLevel l,Row r,Vec3 p,Vec3 dir){
+        if(r.defense())return loadedBox(l,new AABB(p,p).inflate(8,5,8));
         return r==Row.BOW?loadedBox(l,new AABB(p,p.add(dir.scale(SPEED))).inflate(2))
             :loadedBox(l,new AABB(p.add(0,1,0),p.add(0,1,0)).inflate(BURST_RADIUS+2));
     }
@@ -142,7 +173,7 @@ public enum ScopedDevilZeroth implements AciApi.Adapter {
         return queue.stream().anyMatch(o->!(o instanceof Body b)||b.aci$striker().caster()==a);
     }
     static boolean busy(Mob a){
-        if(MARKED.isEmpty())return false;
+        if(ScopedDevilZerothDefenses.busy(a))return true;
         return MARKED.values().stream().anyMatch(p->p.f.actor==a);
     }
     private static boolean clearQueues(Mob a){
@@ -151,10 +182,11 @@ public enum ScopedDevilZeroth implements AciApi.Adapter {
     }
     static boolean candidate(Mob a,ManasSkillInstance i){
         var r=shape(a,i);var t=a.getTarget();
-        return live(a,t,i,r)&&!i.isMastered(a)&&unfrozen(t)&&budget(a,i,r)&&clearQueues(a);
+        return r!=null&&chargeAuthority(a,t,i)&&!i.isMastered(a)&&budget(a,i,r)&&clearQueues(a)&&ScopedGoldDevilCharge.ready(a,i);
     }
     private static boolean picked(Frame x){
         var a=x.actor;var t=x.foe;var l=x.world;
+        if(x.row.defense())return ScopedDevilZerothDefenses.selected(a,t,x.row==Row.WALL);
         if(!loadedBox(l,new AABB(a.getEyePosition(),t.getBoundingBox().getCenter()).inflate(1))
             ||DragonSlayerKit.lookTarget(a,x.row.range)!=t)return false;
         if(x.row==Row.BOW)
@@ -170,7 +202,7 @@ public enum ScopedDevilZeroth implements AciApi.Adapter {
     public AciApi.Role role(){return AciApi.Role.DAMAGE;}
     public int mode(){return 0;}
     public double priority(){return 86;}
-    public double range(Mob a,ManasSkillInstance i){return 30;}
+    public double range(Mob a,ManasSkillInstance i){var r=exact(i);return r==null?0:r.defense()?r.range:30;}
     public int castTicks(Mob a,ManasSkillInstance i){var r=shape(a,i);return r==null?0:r.cast;}
     public LivingEntity select(Mob a,ManasSkillInstance i){return a.getTarget();}
     public boolean eligible(Mob a,LivingEntity t,ManasSkillInstance i){return a.getTarget()==t&&candidate(a,i);}
@@ -179,18 +211,21 @@ public enum ScopedDevilZeroth implements AciApi.Adapter {
         if(ACTIVE.get()!=null||!(t instanceof Mob foe)||!aim(a,t,i))return false;
         var x=new Frame(a,foe,i,shape(a,i),key);ACTIVE.set(x);
         try{
-            stock.run();
-            x.committed=!x.revoked&&x.charged&&x.body!=null&&i.onCoolDown(0)&&live(a,t,i,x.row);
+            boolean stopped=ScopedGoldDevilCharge.release(a,t,i,key,stock);
+            x.committed=stopped&&!x.revoked&&x.charged&&(x.row.defense()?x.defensive!=null&&x.defensive.body()!=null:x.body!=null)
+                &&i.getCoolDown(0)==x.row.cd&&live(a,t,i,x.row);
+            if(x.defensive!=null)ScopedDevilZerothDefenses.finished(x.defensive,x.committed);
             return x.committed;
         }catch(Declined decline){return false;}
         finally{
             ACTIVE.remove();
             if(!x.committed&&x.body!=null){x.queue.removeIf(o->o==x.body);MARKED.remove(x.body);}
+            if(!x.committed&&x.defensive!=null)ScopedDevilZerothDefenses.finished(x.defensive,false);
         }
     }
     private static boolean armed(Frame x){
         var storage=TensuraStorages.getAbilityFrom(x.actor);
-        return !x.revoked&&x.actor.level()==x.world&&live(x.actor,x.foe,x.skill,x.row)&&unfrozen(x.foe)
+        return !x.revoked&&x.actor.level()==x.world&&chargeAuthority(x.actor,x.foe,x.skill)
             &&storage!=null&&storage.isAbilityInActivePreset(x.key,x.skill.getSkill(),0)&&picked(x)&&clearQueues(x.actor);
     }
     public static boolean scoped(LivingEntity a){var x=ACTIVE.get();return x!=null&&x.actor==a;}
@@ -206,7 +241,7 @@ public enum ScopedDevilZeroth implements AciApi.Adapter {
     }
     public static boolean debit(LivingEntity a,ManasSkillInstance i,int mode,BooleanSupplier stock){
         var x=ACTIVE.get();if(x==null||x.actor!=a)return stock.getAsBoolean();
-        if(!x.entered||!x.dispatch||x.skill!=i||mode!=0||x.paying||x.charged||!armed(x)||!budget(x.actor,i,x.row))return true;
+        if(!x.entered||!x.dispatch||x.skill!=i||mode!=0||x.paying||x.charged||!ScopedGoldDevilCharge.released(a)||!armed(x)||!budget(x.actor,i,x.row))return true;
         var s=TensuraStorages.getExistenceFrom(a);double m=s.getMagicule(),p=s.getAura();
         x.paying=true;
         try{
@@ -221,11 +256,15 @@ public enum ScopedDevilZeroth implements AciApi.Adapter {
         if(!x.charged||!x.entered||!x.dispatch||x.striker!=null||x.skill!=k.instance()||x.skill.getSkill()!=k.magic()
             ||k.mode()!=0||k.element()!=ArcaneSlayerElement.ICE_DEVIL||!x.skill.getSkillId().equals(k.spell().location())
             ||!Float.isFinite(k.scale())||k.scale()<=.25f||k.scale()>4||!armed(x))return false;
-        x.striker=k;return stock.getAsBoolean()&&x.body!=null;
+        x.striker=k;
+        if(!x.row.defense())return stock.getAsBoolean()&&x.body!=null;
+        boolean wall=x.row==Row.WALL;
+        x.defensive=ScopedDevilZerothDefenses.begin(x.actor,x.foe,x.skill,k,wall,()->!x.revoked&&live(x.actor,x.foe,x.skill,x.row));
+        return x.defensive!=null&&ScopedDevilZerothDefenses.cast(x.defensive,stock);
     }
     public static boolean enqueue(List<?> q,Object object,SlayerArts.Striker k,boolean bow,BooleanSupplier stock){
         var x=ACTIVE.get();if(x==null||x.actor!=k.caster())return stock.getAsBoolean();
-        if(!x.charged||!x.dispatch||x.striker!=k||x.body!=null||(x.row==Row.BOW)!=bow||!armed(x)
+        if(!x.charged||!x.dispatch||x.striker!=k||x.body!=null||x.row.defense()||(x.row==Row.BOW)!=bow||!armed(x)
             ||!(object instanceof Body body)||body.aci$bow()!=bow||body.aci$level()!=x.world||body.aci$striker()!=k)throw new Declined();
         if(bow?(!DragonDashes.same(x.origin,body.aci$point())||!DragonDashes.same(x.dir,body.aci$dir())
                     ||body.aci$traveled()!=0||!body.aci$emptyPierced())
@@ -281,13 +320,16 @@ public enum ScopedDevilZeroth implements AciApi.Adapter {
         if(e.isCanceled()||!(e.getEntity().level() instanceof ServerLevel l)||!l.getServer().isSameThread())return;
         var x=ACTIVE.get();if(x!=null)revoke(x,e);
         for(var p:MARKED.values())if(p.f.world==l)revoke(p.f,e);
+        ScopedDevilZerothDefenses.target(e);
     }
     static void leave(EntityLeaveLevelEvent e){
         if(!(e.getLevel() instanceof ServerLevel l)||!l.getServer().isSameThread())return;
         var x=ACTIVE.get();if(x!=null&&(e.getEntity()==x.actor||e.getEntity()==x.foe))x.revoked=true;
         for(var p:MARKED.values())if(p.f.world==l&&(e.getEntity()==p.f.actor||e.getEntity()==p.f.foe))p.f.revoked=true;
+        ScopedDevilZerothDefenses.leave(e.getEntity());
     }
     static void stopped(ServerStoppedEvent e){
+        ScopedDevilZerothDefenses.stopped(e.getServer());
         // Remove body and metadata together; never turn an old marked task into native unscoped work.
         for(var it=MARKED.entrySet().iterator();it.hasNext();){
             var entry=it.next();var p=entry.getValue();

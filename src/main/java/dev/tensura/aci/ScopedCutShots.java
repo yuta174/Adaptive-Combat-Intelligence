@@ -24,6 +24,50 @@ import net.minecraft.world.phys.*;
 /** Single native sword press or fully chanted space cut. No synthetic shot or damage. */
 public final class ScopedCutShots {
     private ScopedCutShots(){}
+    public static final String FUSION="io.github.manasmods.tensura.ability.skill.unique.FusionistSkill";
+    public interface FusionHook {}
+    public interface RoundHook {}
+    private static final WeakHashMap<Entity,Boolean> ROUNDS=new WeakHashMap<>();
+    static boolean fusion(ManasSkillInstance i){return i!=null&&i.getSkill()!=null&&FUSION.equals(i.getSkill().getClass().getName());}
+    public static boolean round(Entity e){
+        return e instanceof io.github.manasmods.tensura.entity.projectile.magic.FusionistProjectile&&ProjectileSpells.cutShot(e);
+    }
+    private static int ammo(ManasSkillInstance i){
+        var t=i.getTag();
+        return t!=null&&t.contains("matters",net.minecraft.nbt.Tag.TAG_INT)&&!t.contains("mineId")
+            &&!t.contains("mineX")&&!t.contains("mineY")&&!t.contains("mineZ")?t.getInt("matters"):-1;
+    }
+    private static boolean tuneRound(ManasSkillInstance i,Mob a){
+        var root=io.github.manasmods.manascore.config.ConfigRegistry.getConfig(io.github.manasmods.tensura.config.ability.skill.UniqueSkillConfig.class);
+        var c=root==null?null:root.Fusionist;
+        return c!=null&&c.projectileMatterCost==1&&c.projectileBlastRadius==6&&c.magiculeCostProjectile==200D
+            &&i.getSkill() instanceof TensuraSkill s&&s.getMagiculeCost(a,i,2)==200D&&s.getAuraCost(a,i,2)==0D
+            &&"fusionist.projectile".equals(s.getModeId(i,2));
+    }
+    private static boolean roundBody(Entity e,Mob a,ManasSkillInstance i){
+        if(!(e instanceof io.github.manasmods.tensura.entity.projectile.magic.FusionistProjectile p)
+            ||!(e instanceof RoundHook)||p.getClass()!=io.github.manasmods.tensura.entity.projectile.magic.FusionistProjectile.class
+            ||p.getOwner()!=a||p.isRemoved()||!round(p)||p.getMode()!=2||p.getSpeed()!=1.5F||p.getSize()!=.25F
+            ||p.getMpCost()!=200D||p.getApCost()!=0D||p.getDamage()!=0F||p.getSecondaryDamage()!=0F
+            ||p.getExplosionRadius()!=6F||p.getHitRadius()!=0F||p.getBurnTicks()!=0||p.getEffectRange()!=0F
+            ||p.isPiercingBlock()||p.isPiercingEntity()||p.getMobEffect()!=null||p.getHomingTarget()!=null||p.noPhysics)return false;
+        var payload=p.getSkill();
+        return payload!=null&&payload.getSkill()==i.getSkill()&&i.getSkillId().equals(payload.getSkillId());
+    }
+    private static boolean roundPair(Mob a,Mob t,ManasSkillInstance i,ServerLevel w){
+        var book=SkillAPI.getSkillsFrom(a);
+        return t.isAlive()&&a.isAlive()&&!a.hasInfiniteMaterials()&&!t.hasInfiniteMaterials()&&t.isPickable()
+            &&!t.isInvulnerable()&&!a.isInvulnerable()&&!NativeOrigins.changing(t)&&!StockCastOwnership.blocksAci(t)
+            &&!SpellcraftPriority.blocks(a)&&!Combat.operatorDisabled(a)&&!a.isAlliedTo(t)&&!t.isAlliedTo(a)
+            &&a.hasLineOfSight(t)&&Combat.ordinaryMovementMob(a)&&w.getDifficulty()!=net.minecraft.world.Difficulty.HARD
+            &&!w.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)&&w.players().isEmpty()
+            &&i.getParentSkill()==null&&i.canInteractSkill(a)&&!i.isMastered(a)&&Double.isFinite(i.getMastery())
+            &&book!=null&&book.getOwner()==a&&book==i.getOwningStorage()&&tuneRound(i,a);
+    }
+    private static boolean readyRound(Mob a,Mob t,ManasSkillInstance i){
+        return ammo(i)>0&&i.getMastery()+3D<i.getMaxMastery()
+            &&ScopedNativeAuraVolleys.blastSite((ServerLevel)a.level(),a,t,a,t.getEyePosition(),6F);
+    }
     public static final String SLASH="io.github.manasmods.tensura.ability.battlewill.melee.AuraSlashArt";
     public static final String CUT="io.github.manasmods.tensura.ability.magic.aspectual.space.DimensionCutterMagic";
     public static final String CANNON="io.github.manasmods.tensura.ability.battlewill.projectile.OgreSwordCannonArt";
@@ -50,7 +94,7 @@ public final class ScopedCutShots {
         final Mob caster,target;
         final ManasSkillInstance skill;
         final int key,mode;
-        boolean tried,paid,spawn,inserted,echoEntered; float echoPoints;Entity echoBody;
+        boolean tried,paid,spawn,inserted,echoEntered,roundEntered; Entity roundBody;int beforeAmmo; float echoPoints;Entity echoBody;
         Frame(Mob a,Mob t,ManasSkillInstance i,int k){caster=a;target=t;skill=i;key=k;mode=ScopedCutShots.mode(i);}
     }
     static boolean shape(ManasSkillInstance i){
@@ -58,6 +102,9 @@ public final class ScopedCutShots {
             ||i==null||i.getSkillId()==null)return false;
         String name=i.getSkill().getClass().getName();
         return switch(i.getSkillId().toString()){
+            case "tensura:fusionist" -> Settings.scopedFusionistRound&&i.getModes()==3&&FUSION.equals(name)
+                &&i.getSkill() instanceof FusionHook&&RoundHook.class.isAssignableFrom(io.github.manasmods.tensura.entity.projectile.magic.FusionistProjectile.class)
+                &&OfflinePackProjectileProfile.matches()&&VerifiedLanes.pinnedCore()&&StockCastOwnership.pinnedPair();
             case "tensura:aura_slash" -> Settings.scopedCutShots&&i.getModes()==1&&SLASH.equals(name);
             case "tensura:dimension_cutter" -> Settings.scopedCutShots&&i.getModes()==1&&CUT.equals(name);
             case "tensura:ogre_sword_cannon" -> Settings.scopedCutShots&&i.getModes()==1&&CANNON.equals(name);
@@ -71,16 +118,17 @@ public final class ScopedCutShots {
     }
     static boolean slash(ManasSkillInstance i){return shape(i)&&SLASH.equals(i.getSkill().getClass().getName());}
     static boolean echo(ManasSkillInstance i){return ReflectorEchoRoutes.matches(i);}
-    static boolean pressed(ManasSkillInstance i){return slash(i)||echo(i);}
-    static boolean bodyClass(String type){return ReflectorEchoRoutes.IMPL.equals(type)|| SLASH.equals(type)||CUT.equals(type)||CANNON.equals(type)||FIRE.equals(type)||BURDEN.equals(type)||FLOAT.equals(type);}
+    static boolean pressed(ManasSkillInstance i){return slash(i)||echo(i)||fusion(i)&&shape(i);}
+    static boolean bodyClass(String type){return FUSION.equals(type)||ReflectorEchoRoutes.IMPL.equals(type)|| SLASH.equals(type)||CUT.equals(type)||CANNON.equals(type)||FIRE.equals(type)||BURDEN.equals(type)||FLOAT.equals(type);}
     public static boolean cannon(ManasSkillInstance i){return shape(i)&&CANNON.equals(i.getSkill().getClass().getName());}
     static boolean isCannon(ManasSkillInstance i){return i!=null&&CANNON.equals(i.getSkill().getClass().getName())
         &&i.getSkillId()!=null&&"tensura:ogre_sword_cannon".equals(i.getSkillId().toString());}
     private static boolean fireball(ManasSkillInstance i){return shape(i)&&FIRE.equals(i.getSkill().getClass().getName());}
     private static boolean sphere(ManasSkillInstance i){return BURDEN.equals(i.getSkill().getClass().getName())||FLOAT.equals(i.getSkill().getClass().getName());}
-    static int mode(ManasSkillInstance i){return FLOAT.equals(i.getSkill().getClass().getName())?1:0;}
+    static int mode(ManasSkillInstance i){return fusion(i)?2:FLOAT.equals(i.getSkill().getClass().getName())?1:0;}
     private static double reach(ManasSkillInstance i){return cannon(i)||echo(i)?8:12;}
     private static boolean pinned(ManasSkillInstance i,Mob a){
+        if(fusion(i))return tuneRound(i,a);
         if(echo(i))return ReflectorEchoRoutes.tune(a,i);
         if(slash(i)){var c=ScopedCutConfigs.Slash.aci$config();return c.auraCost==50&&c.attackMultiplier==1;}
         if(cannon(i)){var c=ScopedCutConfigs.Cannon.aci$config();return c.auraCost==200&&c.maxMultiplier==5&&c.holdTime==40
@@ -111,6 +159,7 @@ public final class ScopedCutShots {
             ||!NativeOwnership.singleOwnerLane(a,t,null)||SerpentLance.summoned(a)||SerpentLance.summoned(t)
             ||l.getNearestPlayer(a,48)!=null||l.getNearestPlayer(t,48)!=null
             ||i.isTemporarySkill()||i.isSubInstance()||i.shouldRemove()||i.isToggled()||!(i.getMastery()>=0)
+            ||fusion(i)&&!roundPair(a,t,i,l)
             ||!ProjectileSpells.supportsBasicTrajectory(a)||!a.getOffhandItem().isEmpty()
             ||(slash(i)||cannon(i))&&!a.getMainHandItem().is(ItemTags.SWORDS))return false;
         var b=SkillAPI.getSkillsFrom(a);
@@ -140,6 +189,7 @@ public final class ScopedCutShots {
             &&i.canActivateSkill(a,0)&&!i.onCoolDown(0)&&ReflectorEchoRoutes.available(a,t,i)>=1F;
         if(!(a.getTarget() instanceof Mob t)||!stable(a,t,i)||i.isMastered(a)||!i.canInteractSkill(a)
             ||a.distanceToSqr(t)<16||a.distanceToSqr(t)>reach(i)*reach(i)||a.level().getGameTime()<NEXT.getOrDefault(a,0L)
+            ||fusion(i)&&!readyRound(a,t,i)
             ||!pinned(i,a)||!sphereTerrain(t,i)||!i.canActivateSkill(a,mode(i))||i.onCoolDown(mode(i)))return false;
         var skill=(TensuraSkill)i.getSkill(); var e=TensuraStorages.getExistenceFrom(a);
         double aura=skill.getAuraCost(a,i,mode(i)),mp=skill.getMagiculeCost(a,i,mode(i));
@@ -149,7 +199,7 @@ public final class ScopedCutShots {
             return aura==(slash(i)?50:200)&&mp==0&&Double.isFinite(max)&&max>0&&Double.isFinite(have)&&have>=aura+Math.max(1,.1*max);
         }
         double max=EnergyHelper.getMaxMagicule(a), have=e.getMagicule();
-        return mp==(fireball(i)?30000:sphere(i)?mode(i)==1?100:50:20000)&&aura==0&&Double.isFinite(max)&&max>0&&Double.isFinite(have)&&have>=mp+Math.max(1,.1*max);
+        return mp==(fusion(i)?200:fireball(i)?30000:sphere(i)?mode(i)==1?100:50:20000)&&aura==0&&Double.isFinite(max)&&max>0&&Double.isFinite(have)&&have>=mp+Math.max(1,.1*max);
     }
     private static int power(ManasSkillInstance i){return i.getTag()==null?0:i.getTag().getInt(POWER);}
     static boolean beginCharge(Mob a,LivingEntity target,ManasSkillInstance i,int key,BooleanSupplier nativePress){
@@ -196,10 +246,16 @@ public final class ScopedCutShots {
             var c=CHARGES.get(a);
             if(!chargeOwns(c,a,t,i,key)||c.last!=40||c.acquired!=10||power(i)!=10)return false;
         }
+        if(fusion(i))f.beforeAmmo=ammo(i);
         if(echo(i))f.echoPoints=ReflectorEchoRoutes.available(a,foe,i);
         ACTIVE.set(f);
         try{
             ProjectileSpells.release(a,t,i,f.mode,original);
+            if(fusion(i)){
+                if(!f.roundEntered||!f.paid||!f.inserted||f.roundBody==null||!owns(f,false)
+                    ||!roundBody(f.roundBody,a,i)||ammo(i)!=f.beforeAmmo-1||!SHOTS.containsKey(f.roundBody))return false;
+                ROUNDS.put(f.roundBody,true);
+            }
             if(f.echoPoints>0F){
                 if(!f.inserted||f.echoBody==null||!owns(f,false)||!ReflectorEchoRoutes.paid(i,f.echoPoints)
                     ||!ReflectorEchoRoutes.exactBody(f.echoBody,a,i,f.echoPoints))return false;
@@ -209,11 +265,41 @@ public final class ScopedCutShots {
             return f.inserted;
         }catch(EchoDeclined declined){return false;}
         finally{
+            if(f.roundBody!=null&&!ROUNDS.containsKey(f.roundBody)){SHOTS.remove(f.roundBody);f.roundBody.discard();}
             if(f.echoBody!=null&&!ECHO_ARMED.containsKey(f.echoBody)){SHOTS.remove(f.echoBody);f.echoBody.discard();}
             if(f.paid)NEXT.put(a,a.level().getGameTime()+40);
             ACTIVE.remove();
         }
     }
+    public static boolean enterRound(LivingEntity a,ManasSkillInstance i,int key,int mode){
+        var f=ACTIVE.get();
+        if(f==null||f.caster!=a||!fusion(f.skill))return true;
+        if(f.roundEntered||mode!=2||f.skill!=i||key!=f.key||!owns(f,true)||ammo(i)!=f.beforeAmmo)return false;
+        return f.roundEntered=true;
+    }
+    public static boolean roundPay(LivingEntity a,ManasSkillInstance i,int mode,BooleanSupplier nativeCost){
+        var f=ACTIVE.get();if(f==null||a!=f.caster||!fusion(f.skill))return nativeCost.getAsBoolean();
+        if(!f.roundEntered||mode!=2||f.skill!=i||ammo(i)!=f.beforeAmmo)return true;
+        var funds=TensuraStorages.getExistenceFrom(a);if(funds==null)return true;
+        double mp=funds.getMagicule(),aura=funds.getAura();
+        if(payment(a,i,mode,nativeCost))return true;
+        return funds!=TensuraStorages.getExistenceFrom(a)||!Double.isFinite(funds.getMagicule())
+            ||Math.abs(mp-funds.getMagicule()-200D)>1e-6||funds.getAura()!=aura||ammo(i)!=f.beforeAmmo;
+    }
+    public static boolean insertRound(Level w,Entity p,ManasSkillInstance i,LivingEntity a,int key,int m,BooleanSupplier stock){
+        var f=ACTIVE.get();if(f==null||a!=f.caster||!fusion(f.skill))return stock.getAsBoolean();
+        if(m!=2||key!=f.key||i!=f.skill||!f.roundEntered||f.roundBody!=null||ammo(i)!=f.beforeAmmo
+            ||!roundBody(p,f.caster,i)||!p.position().equals(a.getEyePosition()))throw new EchoDeclined();
+        f.roundBody=p;
+        if(!insert(w,p,a,stock)||((ServerLevel)w).getEntity(p.getUUID())!=p
+            ||!owns(f,false)||ammo(i)!=f.beforeAmmo||!roundBody(p,f.caster,i))throw new EchoDeclined();
+        return true;
+    }
+    static Mob roundRecipient(Entity p,Vec3 center){
+        var f=SHOTS.get(p);var t=f==null?null:f.foe.get();
+        return t!=null&&CONTACT.get()==p&&round(p)&&p.position().equals(center)&&live(p,t)?t:null;
+    }
+    static boolean spendRound(Entity p){return Boolean.TRUE.equals(ROUNDS.replace(p,false));}
     public static boolean echoPress(LivingEntity actor,ManasSkillInstance i,int key,int mode){
         var f=ACTIVE.get();
         if(f==null||actor!=f.caster||f.echoPoints<=0F)return true;
@@ -260,7 +346,7 @@ public final class ScopedCutShots {
     public static boolean insert(Level l,Entity shot,LivingEntity caster,BooleanSupplier stock){
         var f=ACTIVE.get();
         if(f==null||f.caster!=caster)return stock.getAsBoolean();
-        String kind=slash(f.skill)||cannon(f.skill)?"AuraSlashProjectile":fireball(f.skill)?"FireBallProjectile":sphere(f.skill)?f.mode==1?"FloatSphereProjectile":"GravitySphereProjectile":"SpaceCutProjectile";
+        String kind=fusion(f.skill)?"FusionistProjectile":slash(f.skill)||cannon(f.skill)?"AuraSlashProjectile":fireball(f.skill)?"FireBallProjectile":sphere(f.skill)?f.mode==1?"FloatSphereProjectile":"GravitySphereProjectile":"SpaceCutProjectile";
         if(!f.paid||f.spawn||l!=caster.level()||shot.level()!=l||!owns(f,false)
             ||!(shot instanceof Projectile p)||p.getOwner()!=caster||!ProjectileSpells.marked(shot)
             ||!shot.getClass().getName().equals(PROJECTILES+kind))return false;
@@ -276,6 +362,43 @@ public final class ScopedCutShots {
             if(c!=null)finishCharge(a,c.skill);
         }
     }
+    private static final ThreadLocal<DamageSource> AURA_SLASH_HURT=new ThreadLocal<>();
+    static boolean exactAuraSlashContact(Entity target,DamageSource source){
+        return source!=null&&AURA_SLASH_HURT.get()==source&&liveAuraSlashContact(target,source);
+    }
+    public static boolean auraSlashNativeHurt(Entity body,Entity target,DamageSource source,BooleanSupplier actualHurt){
+        if(!ScopedLionVessel.enabled()||AURA_SLASH_HURT.get()!=null||source==null
+            ||source.getDirectEntity()!=body||!liveAuraSlashContact(target,source))return actualHurt.getAsBoolean();
+        AURA_SLASH_HURT.set(source);
+        try{return actualHurt.getAsBoolean();}finally{AURA_SLASH_HURT.remove();}
+    }
+    private static boolean liveAuraSlashContact(Entity target,DamageSource source){
+        if(source==null||!source.is(io.github.manasmods.tensura.damage.TensuraDamageTypes.AURA_SLASH)
+            ||!(source instanceof io.github.manasmods.tensura.damage.TensuraDamageSource attributed))return false;
+        var shot=source.getDirectEntity();
+        if(shot==null||CONTACT.get()!=shot
+            ||shot.getClass()!=io.github.manasmods.tensura.entity.projectile.magic.AuraSlashProjectile.class
+            ||!ProjectileSpells.marked(shot)||!live(shot,target)||attributed.tensura$getAbilityMode()!=0)return false;
+        var f=SHOTS.get(shot);
+        if(f==null||f.foe.get()!=target||f.caster.get()!=source.getEntity())return false;
+        var learned=f.learned.get();var payload=attributed.tensura$getAbilityInstance();
+        return learned!=null&&payload!=null&&slash(learned)&&learned.getSkill()==payload.getSkill();
+    }
+
+    static boolean exactDimensionContact(Entity target,DamageSource source){
+        if(source==null||!source.is(io.github.manasmods.tensura.damage.TensuraDamageTypes.SPACE_ELEMENTAL)
+            ||!(source instanceof io.github.manasmods.tensura.damage.TensuraDamageSource attributed))return false;
+        var shot=source.getDirectEntity();
+        if(shot==null||CONTACT.get()!=shot||
+            shot.getClass()!=io.github.manasmods.tensura.entity.projectile.magic.SpaceCutProjectile.class||
+            !ProjectileSpells.marked(shot)||!live(shot,target)||attributed.tensura$getAbilityMode()!=0)return false;
+        var f=SHOTS.get(shot);
+        if(f==null||f.foe.get()!=target||f.caster.get()!=source.getEntity())return false;
+        var learned=f.learned.get();var payload=attributed.tensura$getAbilityInstance();
+        return learned!=null&&payload!=null&&learned.getSkill()==payload.getSkill()
+            &&"tensura:dimension_cutter".equals(learned.getSkillId().toString())
+            &&io.github.manasmods.tensura.damage.TensuraDamageHelper.isSpatialDamage(source);
+    }
     public static boolean live(Entity p,Entity contact){
         var f=SHOTS.get(p);
         if(f==null||!(p.level() instanceof ServerLevel l)||p.isRemoved()||l.getGameTime()>=f.end)return false;
@@ -283,6 +406,7 @@ public final class ScopedCutShots {
         var i=f.learned.get();
         if(!stable(a,t,i)||a.level()!=l||!(p instanceof Projectile shot)||shot.getOwner()!=a
             ||contact!=null&&contact!=t)return false;
+        if(fusion(i)&&(!ROUNDS.containsKey(p)||!roundBody(p,a,i)))return false;
         if(ProjectileSpells.echoShot(p)&&(!ECHO_ARMED.containsKey(p)||!ReflectorEchoRoutes.tune(a,i)))return false;
         // Before the first status hit the target must still be useful and contained.
         if(sphere(i)&&CONTACT.get()!=p&&!sphereTerrain(t,i))return false;
@@ -292,17 +416,17 @@ public final class ScopedCutShots {
     static void revokeEcho(Entity e,Entity next,boolean left){
         for(var entry:new java.util.ArrayList<>(SHOTS.entrySet())){
             var p=entry.getKey();var f=entry.getValue();
-            if(p==null||!ProjectileSpells.echoShot(p)||p.level()!=e.level())continue;
+            if(p==null||!ProjectileSpells.echoShot(p)&&!round(p)||p.level()!=e.level())continue;
             var a=f.caster.get();var t=f.foe.get();
             if(e==a&&(left||next!=t)||e==t&&(left||next!=a)){
-                ECHO_ARMED.remove(p);SHOTS.remove(p);p.discard();
+                ROUNDS.remove(p);ECHO_ARMED.remove(p);SHOTS.remove(p);p.discard();
             }
         }
     }
     public static void impact(Entity p,Entity contact,Runnable nativeImpact){
         if(!live(p,contact)||CONTACT.get()!=null){p.discard();return;}
         CONTACT.set(p);
-        try{nativeImpact.run();}finally{CONTACT.remove();ECHO_ARMED.remove(p);SHOTS.remove(p);p.discard();}
+        try{nativeImpact.run();}finally{CONTACT.remove();ROUNDS.remove(p);ECHO_ARMED.remove(p);SHOTS.remove(p);p.discard();}
     }
     public static boolean castContact(Entity shot,Entity target){
         return !ProjectileSpells.cutShot(shot)||live(shot,target);

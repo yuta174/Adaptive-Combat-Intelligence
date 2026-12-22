@@ -34,9 +34,9 @@ public enum ScopedLumin implements AciApi.Adapter {
     public static final String SPEAR="com.github.hvnbael.trnightmare.entity.lumin.RadiantSpearEntity";
     private static final String SPEAR_MARK="aci_private_lumin_spear";
     private enum Lane {
-        FLASH("blinding_flash","BlindingFlashMagic",0,600,7,60), JEWELS("jewel_rain","JewelRainMagic",50,52500,22,100),
+        FLASH("blinding_flash","BlindingFlashMagic",1,600,7,60), JEWELS("jewel_rain","JewelRainMagic",50,52500,22,100),
         SPEAR("radiant_spear","RadiantSpearMagic",10,10000,27,24), DAWN("daybreak","DaybreakMagic",60,70000,12,300),
-        STEP("lightspeed_step","LightspeedStepMagic",0,8000,14,1),
+        STEP("lightspeed_step","LightspeedStepMagic",1,8000,14,1),
         SWORD("light_sword","LightSwordMagic",20,12000,5,400);
         final String id,type;final int cast,cost,range,span;
         Lane(String id,String type,int cast,int cost,int range,int span){
@@ -113,7 +113,7 @@ public enum ScopedLumin implements AciApi.Adapter {
             Lane f=null;for(var q:Lane.values())if(q.id.equals(i.getSkillId().getPath())&&q.type.equals(m.getClass().getName()))f=q;
             if(f==null||(f==Lane.SWORD?!Settings.scopedLuminSword:!Settings.scopedLumin)||a!=null&&(m.getCastingTime(i,a)!=f.cast||m.getMagiculeCost(a,i,0)!=f.cost||m.getAuraCost(a,i,0)!=0))return null;
             var c=NightmareLuminMagicConfig.get();
-            if(f==Lane.FLASH){var s=c.Flash;return s.radius==8&&s.blindTicks==80&&s.targetLockTicks==60
+            if(f==Lane.FLASH){var s=c.Flash;return s.castTicks==0&&s.radius==8&&s.blindTicks==80&&s.targetLockTicks==60
                 &&s.screenFlashTicks==14&&s.cooldown==10?f:null;}
             if(f==Lane.SPEAR){var s=c.RadiantSpear;return s.cooldown==8&&s.speed==2.2&&s.range==40&&s.pierceDamage==90.63f
                 &&s.burstDamage==72.5f&&s.burstRadius==3.5&&s.burstKnockback==.6?f:null;}
@@ -121,7 +121,7 @@ public enum ScopedLumin implements AciApi.Adapter {
                 &&s.damagePerSecond==16&&s.darkMultiplier==2.5f&&s.burnSeconds==3&&s.regenerationAmplifier==1?f:null;}
             if(f==Lane.SWORD){var s=c.LightSword;return s.cooldown==20&&s.durationTicks==400&&s.extraReach==1.5
                 &&s.lightFraction==.25f&&s.sweepLength==4&&s.sweepWidth==1.6&&s.sweepFraction==.5f?f:null;}
-            if(f==Lane.STEP){var s=c.LightspeedStep;return s.cooldown==6&&s.distance==24&&s.damage==54.38f&&s.pathRadius==1.5
+            if(f==Lane.STEP){var s=c.LightspeedStep;return s.castTicks==0&&s.cooldown==6&&s.distance==24&&s.damage==54.38f&&s.pathRadius==1.5
                 &&s.noFallTicks==40?f:null;}
             var s=c.JewelRain;return s.aimRange==40&&s.radius==12&&s.durationTicks==100&&s.hitInterval==5
                 &&s.damage==24&&s.maxHitsPerTarget==20&&s.cooldown==60?f:null;

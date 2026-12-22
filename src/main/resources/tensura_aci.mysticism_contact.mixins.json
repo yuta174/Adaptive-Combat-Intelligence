@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.tensura.aci.mixin",
+  "plugin": "dev.tensura.aci.mixin.NightmaresMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "MysticismBorrowedContactMixins$Lethal",
+    "MysticismBorrowedContactMixins$Schrodinger",
+    "MysticismBorrowedContactMixins$Bullet",
+    "VirtuosoConcentratorLeaseMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,0 +1,3 @@
+## .211: Mark Thrower
+
+`experimentalMarkThrower=false`. Narrow historical .250 opt-in: unowned adult Mark Lauren with existing unmastered Thrower, recent close hostile Zombie damage, actual native recovery, and a clear loaded flat runway. Native body throw only. No automated item consumption/spawn, no new native cooldown, no use of externally assigned slots. The original movement event remains authoritative and a changed motion will be declined; native charge is still incurred if such an event vetoes after payment. Does not change the stock ranged path or broaden the global NPC casting allowlist.

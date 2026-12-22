@@ -76,9 +76,9 @@ public final class SnakeEyeChannel {
         if(a.getClass()!=GoblinEntity.class||target.getClass()!=Zombie.class||a.getTarget()!=target||((Mob)target).getTarget()!=a
             ||a.isBaby()||((Mob)target).isBaby()||a.isNoAi()||((Mob)target).isNoAi()||a.isVehicle()||target.isVehicle()
             ||target.isPassenger()||!target.isPickable()||target.isInvulnerable()||!a.hasLineOfSight(target)||a.distanceToSqr(target)>144
-            ||NativeOrigins.changing(a)||NativeOrigins.changing(target)||StockCastOwnership.blocksAci(a)
+            ||NativeOrigins.changing(a)||NativeOrigins.changing((Mob)target)||StockCastOwnership.blocksAci(a)
             ||!NativeOwnership.confirmedUnowned(a)||!NativeOwnership.confirmedUnowned(target)
-            ||SerpentLance.summoned(a)||SerpentLance.summoned(target)||i.isTemporarySkill()||i.isSubInstance()||i.isToggled()
+            ||SerpentLance.summoned(a)||SerpentLance.summoned((Mob)target)||i.isTemporarySkill()||i.isSubInstance()||i.isToggled()
             ||i.getMastery()<0||i.isMastered(a)||w.getNearestPlayer(a,48)!=null||w.getNearestPlayer(target,48)!=null)return false;
         double ep=EnergyHelper.getMaxEP(a),targetEp=EnergyHelper.getMaxEP(target);
         return Double.isFinite(ep)&&ep>0&&Double.isFinite(targetEp)&&targetEp>=0;

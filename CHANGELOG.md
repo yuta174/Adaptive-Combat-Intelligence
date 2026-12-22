@@ -1,3 +1,9 @@
+# 0.1.282 integrated lab — experimental (2026-12-22)
+
+- Compiled 1,208/1,719 scoped execution routes (70.3%); +85 since v277.
+- Native, earned NPC racial evolution enabled by default; 462 of 705 catalogued race class IDs have conditional profiles. No force-race command.
+- Java 21, Minecraft 1.21.1, NeoForge 21.1.250. Not gameplay-verified or stable. See [build report](BUILD-REPORT-v282.md).
+
 # Changelog
 
 ## 0.1.129 development snapshot

@@ -61,7 +61,7 @@ public final class ScopedAuraBullet {
             ||a.isBaby()||t.isBaby()||z.isNoAi()||!t.isPickable()||t.isInvulnerable()||!Combat.eligibleBaseDelayedAttack(a,t)
             ||a.isSleeping()||a.isShiftKeyDown()||a.isUsingItem()||a.isPassenger()||a.isVehicle()||NativeOrigins.changing(a)
             ||!NativeOwnership.confirmedUnowned(a)||!NativeOwnership.confirmedUnowned(t)||!NativeOwnership.singleOwnerLane(a,t,null)
-            ||StockCastOwnership.blocksAci(a)||SerpentLance.summoned(a)||SerpentLance.summoned(t)
+            ||StockCastOwnership.blocksAci(a)||SerpentLance.summoned(a)||SerpentLance.summoned(z)
             ||w.getNearestPlayer(a,64)!=null||w.getNearestPlayer(t,64)!=null||!a.hasLineOfSight(t)||a.distanceToSqr(t)<16
             ||a.distanceToSqr(t)>324||i.isTemporarySkill()||i.isSubInstance()||i.shouldRemove()||i.getMastery()<0
             ||i.isMastered(a)||i.isToggled()||!i.canInteractSkill(a)||a.getAttributeValue(TensuraAttributes.WARP_SHOT)!=0)return false;

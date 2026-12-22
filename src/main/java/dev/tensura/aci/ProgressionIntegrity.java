@@ -28,7 +28,11 @@ final class ProgressionIntegrity {
     private record Custody(UUID ownable, UUID permanent, UUID temporary, UUID reportedOwner, UUID summoner,
         boolean tamable, boolean tamed, boolean reportedTame, boolean orderedToSit, boolean sitting,
         Commands commands, String name, String customName,
-        boolean shown, Set<UUID> neutralTargets, int physicalGoblinState, AddonOwners addon) {
+        boolean shown, Set<UUID> neutralTargets, int bodyState, AddonOwners addon) {
+        Custody withBody(int value){
+            return new Custody(ownable,permanent,temporary,reportedOwner,summoner,tamable,tamed,reportedTame,
+                orderedToSit,sitting,commands,name,customName,shown,neutralTargets,value,addon);
+        }
         boolean consistent(){
             if(temporary!=null||summoner!=null||!addon.temporary().isEmpty()||tamable&&tamed!=(ownable!=null))return false;
             var all=new HashSet<UUID>(addon.permanent());
@@ -82,7 +86,10 @@ final class ProgressionIntegrity {
                  Map<MemoryModuleType<?>,Memory> memories){this.custody=custody;this.known=known;this.gear=gear;this.memories=memories;}
         UUID owner(){return custody.owner();}
         boolean matches(Snapshot later, boolean allowNewSkills){
-            if(later==null||!custody.equals(later.custody)||!memories.equals(later.memories)
+            return matches(later,allowNewSkills,custody.bodyState());
+        }
+        boolean matches(Snapshot later, boolean allowNewSkills,int expectedBody){
+            if(later==null||!custody.withBody(expectedBody).equals(later.custody)||!memories.equals(later.memories)
                     ||!allowNewSkills&&known.size()!=later.known.size()||!later.known.entrySet().containsAll(known.entrySet()))return false;
             return gear.entrySet().stream().allMatch(e->ItemStack.matches(e.getValue(),later.gear.get(e.getKey())));
         }
@@ -121,7 +128,7 @@ final class ProgressionIntegrity {
         var custody=new Custody(ownable,data.getPermanentOwner(),data.getTemporaryOwner(),reported,data.getSummoner(),
             tamable,tamed,reportedTame,ordered,sitting,cmds,data.getName(),
             title==null?null:Component.Serializer.toJson(title,a.registryAccess()),a.isCustomNameVisible(),
-            Set.copyOf(data.getTargetNeutralList()),a instanceof GoblinEntity g?g.getCurrentEvolutionState():-1,extension);
+            Set.copyOf(data.getTargetNeutralList()),NativeRacialForms.bodyState(a),extension);
         if(!custody.consistent())return null;
         var known=new HashMap<ResourceLocation,KnownSkill>();
         for(var i:skills.getLearnedSkills()){
@@ -154,6 +161,23 @@ final class ProgressionIntegrity {
     }
     static boolean mutate(Mob a,Races races,ManasRaceInstance prior,ResourceLocation expected,Snapshot before,
                           BooleanSupplier nativeMutation){
+        return checkedMutation(a,races,prior,expected,before,nativeMutation,false,0);
+    }
+    // Only the explicit form command can allow the exact 0 -> 1 same-entity transition.
+    static boolean mutateForm(Mob a,Races races,ManasRaceInstance prior,ResourceLocation expected,Snapshot before,
+                              BooleanSupplier nativeMutation){
+        if(before==null || before.custody.bodyState()!=0 || !NativeRacialForms.matchesTarget(a,expected))return false;
+        return checkedMutation(a,races,prior,expected,before,nativeMutation,true,1);
+    }
+    static boolean mutateWolf(io.github.manasmods.tensura.entity.monster.DirewolfEntity a,Races races,ManasRaceInstance prior,
+            ResourceLocation expected,Snapshot before,int after,BooleanSupplier operation){
+        if(a.getClass()!=io.github.manasmods.tensura.entity.monster.DirewolfEntity.class||before==null||prior==null
+                ||before.custody.bodyState()!=NativeRacialForms.bodyState(a)||NativeWolfForms.nextState(a,expected)!=after
+                ||after<0||prior.getRaceId().equals(expected))return false;
+        return checkedMutation(a,races,prior,expected,before,operation,true,after);
+    }
+    private static boolean checkedMutation(Mob a,Races races,ManasRaceInstance prior,ResourceLocation expected,
+            Snapshot before,BooleanSupplier nativeMutation,boolean changingBody,int expectedAfter){
         if(before==null||expected==null||!ready(a,races)||races.getRace().orElse(null)!=prior
                 ||!before.matches(snapshot(a),false)||!ACTIVE.add(a))return false;
         try{
@@ -161,10 +185,12 @@ final class ProgressionIntegrity {
             try{claimed=nativeMutation.getAsBoolean();}
             catch(RuntimeException|LinkageError error){return quarantine(a,"native mutation threw "+error.getClass().getSimpleName());}
             try{
-                if(!ready(a,races)||!before.matches(capture(a),true))return quarantine(a,"protected native state changed");
                 var actual=races.getRace().orElse(null);
+                var after=capture(a);
+                int expectedBody=changingBody&&claimed?expectedAfter:before.custody.bodyState();
+                if(!ready(a,races)||!before.matches(after,true,expectedBody))return quarantine(a,"protected native state changed");
                 if(!claimed && actual==prior)return false;
-                if(!claimed||actual==null||actual==prior||!expected.equals(actual.getRaceId()))
+                if(!claimed||actual==null||(actual==prior&&!(changingBody&&expected.equals(prior.getRaceId())))||!expected.equals(actual.getRaceId()))
                     return quarantine(a,"native transition result did not match requested race");
                 return true;
             }catch(RuntimeException|LinkageError error){return quarantine(a,"native postcondition unreadable");}

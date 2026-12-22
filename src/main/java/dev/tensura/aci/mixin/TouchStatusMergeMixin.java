@@ -10,6 +10,7 @@ abstract class TouchStatusMergeMixin {
     @WrapMethod(method="update")
     private boolean aci$retainNativeVisibility(MobEffectInstance incoming,Operation<Boolean> original){
         var current=(MobEffectInstance)(Object)this;
+        dev.tensura.aci.CoreRegenerationStances.merge(current,incoming);
         var hybrid=dev.tensura.aci.ScopedNightmareHybridStatus.merge(current,incoming);
         if(hybrid!=null)return hybrid;
         if(dev.tensura.aci.CoreReverserPulse.blockMerge(current,incoming))return false;

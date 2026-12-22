@@ -15,10 +15,23 @@ final class Diagnostics {
             .then(entitySwitch("disable", true))
             .then(entitySwitch("enable", false))
             .then(Commands.literal("catalog").executes(context -> NativeInventory.export(context.getSource())))
+            .then(Commands.literal("evolve-race")
+                .then(Commands.argument("mob", EntityArgument.entity())
+                    .then(Commands.argument("race",net.minecraft.commands.arguments.ResourceLocationArgument.id())
+                        .executes(context -> {
+                            if (!(EntityArgument.getEntity(context,"mob") instanceof Mob mob)) return requireMob(context.getSource());
+                            var id=net.minecraft.commands.arguments.ResourceLocationArgument.getId(context,"race");
+                            return NaturalNpcEvolution.manual(context.getSource(),mob,()->ManualRaceEvolution.request(context.getSource(),mob,id));
+                        }))))
+            .then(Commands.literal("evolve-form")
+                .then(Commands.argument("mob", EntityArgument.entity()).executes(context -> {
+                    if (!(EntityArgument.getEntity(context,"mob") instanceof Mob mob)) return requireMob(context.getSource());
+                    return NaturalNpcEvolution.manual(context.getSource(),mob,()->NativeRacialForms.request(context.getSource(),mob));
+                })))
             .then(Commands.literal("evolution-paths")
                 .then(Commands.argument("mob", EntityArgument.entity()).executes(context -> {
                     if (!(EntityArgument.getEntity(context, "mob") instanceof Mob mob)) return requireMob(context.getSource());
-                    return NativeInventory.inspectBranches(context.getSource(),mob);
+                    return NaturalNpcEvolution.manual(context.getSource(),mob,()->NativeInventory.inspectBranches(context.getSource(),mob));
                 })))
             .then(Commands.literal("stats").executes(context -> {
                 var source = context.getSource();

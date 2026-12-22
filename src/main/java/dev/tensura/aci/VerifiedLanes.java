@@ -160,20 +160,33 @@ final class VerifiedLanes {
         return Settings.verifiedDefaults&&Install.MATCH.qualified()&&!i.isMastered(actor)&&!StockCastOwnership.blocksAci(actor);
     }
     static boolean couldMatch(Mob a,ManasSkillInstance i){
+        if(NightmareStatePress.adapter(i)!=null)return NightmareStatePress.candidate(a,i);
+        if(ScopedInscribedBursts.adapter(i)!=null)return ScopedInscribedBursts.candidate(a,i);
         return switch(id(i)){
+            case "trnightmare:piercing_blood" -> ScopedPiercingBlood.candidate(a,i);
             case "trnightmare:dark_god_grasp","trnightmare:gravity_god_pin","trnightmare:gravity_dragon_grip" -> SlayerHolds.candidate(a,i);
             case "trnightmare:infernal_breath","trnightmare:dark_burn","trnightmare:void_ray","trnightmare:grey_ray",
                  "trnightmare:dark_snow","trnightmare:dark_nebula","trnightmare:gokuencho" -> DemonChannels.candidate(a,i);
             case "trnightmare:iron_dragon_charge","trnightmare:poison_dragon_venom_dash",
                 "trnightmare:sky_dragon_gust_step","trnightmare:white_dragon_flash" -> DragonDashes.candidate(a,i);
             case "trnightmare:gravity_god_orbit" -> ScopedGravityGodOrbit.aim(a,a.getTarget(),i);
-            case "trnightmare:gravity_god_singularity" -> ScopedGravitySingularity.candidate(a,i);
-            case "trnightmare:zeroth_destruction_bow","trnightmare:ice_devil_zeroth_destruction" -> ScopedDevilZeroth.candidate(a,i);
+            case "trnightmare:star_devil_starfall","trnightmare:nuclear_god_fallout","trnightmare:nuclear_god_fusion_star" -> SlayerZones.candidate(a,i);
+            case "trnightmare:star_devil_supernova","trnightmare:nuclear_god_reactor_collapse" -> SlayerBursts.candidate(a,i);
+            case "trnightmare:gravity_god_singularity", "trnightmare:nuclear_god_lance", "trnightmare:star_devil_lance", "trnightmare:nuclear_god_atom_splitter" -> ScopedGravitySingularity.candidate(a,i);
+            case "trnightmare:zeroth_destruction_bow","trnightmare:ice_devil_zeroth_destruction","trnightmare:zeroth_ice_wall","trnightmare:zeroth_long_sword" -> ScopedDevilZeroth.candidate(a,i);
             case "trnightmare:healing_waters" -> NativeRecoveryPulses.candidate(a,i);
             case "tensura:fire_lance","tensura:thunder_lance","tensura:stone_shot",
                  "tensura:icicle_lance","tensura:lightning_lance" -> ProjectileSpells.fieldSalvo(a,i);
             case "tensura:fire_bolt","tensura:water_cutter","tensura:acid_shell","tensura:wind_blade","tensura:wind_cutter",
                  "tensura:fire_aspectual","tensura:water_cutter_aspectual" -> projectile(a,i,0);
+            case "tensura:starved","tensura:gourmet" -> ScopedStarvedCorrosion.candidate(a,i);
+            case "trnightmare:zombie_breath" -> ScopedZombieBreath.candidate(a,i);
+            case "trnightmare:tusk" -> ScopedTuskNails.candidate(a,i);
+            case "trnightmare:sun_wheel" -> ScopedSunCircle.candidate(a,i);
+            case "trnightmare:exterminate_ray" -> ScopedExterminateRay.candidate(a,i);
+            case "trnightmare:hateful_shiver" -> ScopedHatefulShiver.candidate(a,i);
+            case "trnightmare:zinthos" -> ScopedZinthosMeditation.candidate(a,i);
+            case "tensura:swipe" -> ScopedSwipe.candidate(a,i);
             case "tensura:solar_beam" -> SpiritStagSolarBeam.candidate(a,i);
             case "tensura:solar_wave" -> SpiritStagSolarWave.candidate(a,i);
             case "tensura:acid_rain" -> AquaFrogRain.candidate(a,i);
@@ -195,7 +208,7 @@ final class VerifiedLanes {
             case "tensura:earth_spikes" -> GnomeEarthSpikes.candidate(a,i);
             case "tensura:fire" -> SalamanderFireRay.candidate(a,i);
             case "tensura:flame_breath" -> flame(a,i,0);
-            case "tensura:aerial_blade","tensura:solar_flare","tensura:confusion" -> ScopedCoreRadial.candidate(a,i);
+            case "tensura:aerial_blade","tensura:solar_flare","tensura:confusion","tensura:darkness" -> ScopedCoreRadial.candidate(a,i);
             case "tensura:water_blade" -> blade(a,i,0);
             case "tensura:magic_darkness_transform","tensura:magic_earth_transform","tensura:magic_flame_transform",
                  "tensura:magic_light_transform","tensura:magic_space_transform","tensura:magic_water_transform",
@@ -241,39 +254,86 @@ final class VerifiedLanes {
             case "trnightmare:air_palm","trnightmare:barrage_strike" -> ScopedBattlewillStrikes.candidate(a,i);
             case "trnightmare:magma_fist","trnightmare:meteor_volcano","trnightmare:great_eruption" -> ScopedLavaAssault.candidate(a,i);
             case "trnightmare:miasma_cloud","trnightmare:poison_dragon_scale","trnightmare:acid_rain" -> NightmaresQueuedFields.candidate(a,i);
+            case "trnightmare:fusion" -> ScopedSpiritUnion.candidate(a,i);
             case "tensura:sloth" -> ScopedSlothRest.candidate(a,i);
             case "mysticism:restricted" -> ScopedMysticCounter.candidate(a,i);
+            case "mysticism:captivator" -> ScopedCaptivator.UNVEIL.eligible(a,a.getTarget(),i);
             case "mysticism:coalescence" -> ScopedMysticFixation.candidate(a,i);
             case "mysticism:exoskeleton" -> SpiderCarapace.candidate(a,i);
             case "tensura:drain" -> GiantBatDrain.eligible(a,i);
-            case "tensura:aura_slash","tensura:dimension_cutter","tensura:ogre_sword_cannon","tensura:fire_ball","tensura:burden","tensura:float","tensura:reflector" -> ScopedCutShots.candidate(a,i);
+            case "tensura:aura_slash","tensura:dimension_cutter","tensura:ogre_sword_cannon","tensura:fire_ball","tensura:burden","tensura:float","tensura:reflector","tensura:fusionist" -> ScopedCutShots.candidate(a,i);
             case "ascension:judgement_pulse","ascension:judgement_ray" -> {
                 var route=ScopedAscensionHalo.adapter(i);yield route!=null&&route.eligible(a,a.getTarget(),i);
             }
             case "tensura:five_petals_thrust","tensura:eight_petals_flash" -> ScopedHazyPetals.candidate(a,i);
             case "tensura:martial_master","tensura:shadow_striker" -> ScopedNativeBladeDashes.candidate(a,i);
+            case "foxablazeultimate:hell_sniper" -> ScopedFoxHellSniper.candidate(a,i);
             case "tensura:thunder" -> ScopedCoreThunder.candidate(a,i);
             case "tensura:musician" -> ScopedCoreMusician.candidate(a,i);
             case "tensura:magic_wall","tensura:aura_shield" -> ScopedNativeShields.candidate(a,i);
             case "tensura:tornado_blade" -> ScopedWindTornado.candidate(a,i);
             case "tensura:darkness_cannon","tensura:blood_mist" -> ScopedCoreBeams.candidate(a,i);
             case "trnightmare:dark_lightning","trnightmare:crimson_lightning" -> ScopedDragonLightning.candidate(a,i);
+            case "trnightmare:plant" -> ScopedPlantTrap.candidate(a,i);
+            case "trnightmare:soul_bravery","trnightmare:soul_justice" -> ScopedSoulAttacks.candidate(a,i);
+            case "trnightmare:projection_sorcery" -> ScopedProjection.candidate(a,i);
+            case "trnightmare:chromas","trnightmare:pelios","trnightmare:karma","trnightmare:maat" -> ScopedBlasterPress.candidate(a,i);
+            case "trnightmare:snatch","trnightmare:trebes" -> ScopedHuntPress.candidate(a,i);
+            case "trnightmare:creation","trnightmare:gideon" -> ScopedCreationRocks.candidate(a,i);
+            case "trnightmare:electromaster","trnightmare:railgun_level_5" -> ScopedElectricSpear.candidate(a,i);
+            case "trnightmare:divine_lightning" -> ScopedDivineSaiga.candidate(a,i);
+            case "tensura:charm","tensura:bewilder" -> ScopedNativeMindPress.candidate(a,i);
+            case "trnightmare:true_dragon_blizzard" -> ScopedFrostBlizzard.candidate(a,i);
+            case "trnightmare:true_dragon_freezing_breath" -> ScopedTrueDragonFreezingBreath.candidate(a,i);
+            case "trnightmare:freezing_flame" -> ScopedWhiteFlame.candidate(a,i);
+            case "trnightmare:constellation_mark" -> ScopedConstellationMark.candidate(a,i);
+            case "trnightmare:starfall_rush" -> ScopedStarfallRush.candidate(a,i);
+            case "trnightmare:void_gate","trnightmare:void_rift" -> ScopedVoidRoutes.supported(a,i);
+            case "trnightmare:zero_gravity" -> GrimoireBursts.candidate(a,i);
+            case "trnightmare:woe" -> ScopedWoeRest.candidate(a,i);
+            case "tensura:summon_basilisk","tensura:summon_hound_dog","trnightmare:summon_pegasus","tensura:create_lesser_undead","tensura:create_greater_undead" -> ScopedNativeSummons.candidate(a,i);
+            case "mysticism:kyurem" -> ScopedKyuremPulse.supported(a,i);
+            case "tensura:demon_marionette" -> ScopedMarionette.candidate(a,i);
+            case "tensura:dominate","tensura:demon_dominate" -> ScopedNativeDominance.candidate(a,i);
+            case "trnightmare:nuclear_god_bellow","trnightmare:arcane_dragon_requiem","trnightmare:star_devil_rage" -> ScopedArcaneBeams.candidate(a,i);
+            case "trnightmare:nuclear_god_critical_charge","trnightmare:star_devil_rush" -> SlayerRushes.candidate(a,i);
+            case "trnightmare:nuclear_god_half_life","trnightmare:star_devil_fists" -> SlayerCoatings.candidate(a,i);
+            case "trnightmare:nuclear_god_mushroom_cloud" -> SlayerBursts.candidate(a,i);
+            case "trnightmare:sky_god_cyclone","trnightmare:sky_dragon_cyclone" -> ScopedSkyCyclones.candidate(a,i);
+            case "tensura:greed","tensura:merciless","tensura:reaper" -> ScopedSoulOffense.candidate(a,i);
+            case "tensura:molecular_manipulation" -> ScopedMolecularControl.candidate(a,i);
+            case "tensura:escape" -> ScopedEscapeAnchor.candidate(a,i);
+            case "tensura:explosion" -> ScopedExplosionField.candidate(a,i);
+            case "tensura:mud_hand" -> ScopedMudHands.candidate(a,i);
+            case "tensura:magma_surge" -> ScopedMagmaSurge.candidate(a,i);
+            case "trnightmare:animate_earth","trnightmare:core_overcharge","trnightmare:command_golem" -> ScopedEarthConstructs.candidate(a,i);
+            case "tensura:dark_eight_palms","tensura:elephant_stampede" -> ScopedNativeAuraVolleys.candidate(a,i);
+            case "trnightmare:nuclear_god_chain_reaction","trnightmare:star_devil_constellation","trnightmare:fire_god_brand" -> ScopedSlayerStrikeMarks.candidate(a,i);
+            case "trnightmare:photon_barrage","trnightmare:drill_break" -> ScopedNightmareBodies.candidate(a,i);
+            case "traddon:devastator","mysticism:melancholy","tennogamenolife:spirit_circuit_overload" -> ScopedAddonRadial.candidate(a,i);
             case "trnightmare:earth_tremour","trnightmare:overwhelming_presence" -> ScopedNightmareRadial.candidate(a,i);
-            case "trnightmare:faith","trnightmare:purity","trnightmare:reticence" -> ScopedCommandment.candidate(a,i);
+            case "trnightmare:faith","trnightmare:purity","trnightmare:reticence","trnightmare:love" -> ScopedCommandment.candidate(a,i);
             case "trnightmare:root_lance","trnightmare:deep_forest_emergence" -> ScopedWoodFields.candidate(a,i);
             case "trnightmare:blumenblatt","trnightmare:heavens_wheel" -> ScopedRequip.candidate(a,i);
+            case "trnightmare:collapsing_darkness_slashing_realm","trnightmare:dark_cloaked_blade" -> ScopedDarknessPair.candidate(a,i);
+            case "trnightmare:tempo_field" -> ScopedTempoField.candidate(a,i);
             case "trnightmare:accelerate" -> ScopedTimeAccelerate.candidate(a,i);
             case "trnightmare:grace_flash" -> ScopedGracePulses.candidate(a,i);
-            case "trnightmare:grace_tornado","trnightmare:grace_sunshine" -> ScopedGraceZones.candidate(a,i);
+            case "trnightmare:grace_tornado","trnightmare:grace_sunshine","trnightmare:grace_ocean" -> ScopedGraceZones.candidate(a,i);
             case "trnightmare:ice_molding_eagles" -> ScopedIceEagles.candidate(a,i);
             case "trnightmare:ice_molding_dragon","trnightmare:ice_molding_tiger" -> ScopedLegacyIceDragon.candidate(a,i);
             case "tensura:dark_cube" -> ScopedCoreCube.candidate(a,i);
             case "tensura:flight" -> ScopedChargedFlight.candidate(a,i);
             case "tensura:gravity_flight","tensura:air_flight" -> ScopedCoreFlight.candidate(a,i);
+            case "ascension:disintegration" -> ScopedAscensionDisintegration.candidate(a,i);
+            case "trnightmare:dark_chi" -> ScopedDarkChi.INPUT.eligible(a,a.getTarget(),i);
+            case "trnightmare:devour" -> ScopedDevour.INPUT.eligible(a,a.getTarget(),i);
+            case "trnightmare:haemal_crown" -> ScopedHaemalCrown.INPUT.eligible(a,a.getTarget(),i);
             case "trnightmare:crimson_thorns" -> ScopedCrimsonThorns.INPUT.eligible(a,a.getTarget(),i);
             case "trnightmare:coagulate","trnightmare:supernova","trnightmare:slicing_exorcism","trnightmare:blood_meteorite" -> ScopedBloodTechniques.candidate(a,i);
             case "tensuraxzs:flame_serpent" -> XzsHeatBlade.candidate(a,i);
             case "trnightmare:lightning_flame_dragon_mode","trnightmare:iron_shadow_dragon_mode" -> ScopedDualDragonForms.candidate(a,i);
+            case "tensura:search_enemy" -> ScopedSearchEnemy.candidate(a,i);
             case "tensura:healing_rain","tensura:curse","tensura:sleep_mist","traddon:crystal_dust","tensura:anti_magic_area","tensura:anti_shock_area" -> ScopedCoreClouds.candidate(a,i);
             case "trnightmare:dark_cloaked_dimension_slash","trnightmare:reality_slash" -> ScopedNativeCleaves.candidate(a,i);
             case "tensura:icicle_spear","tensura:mud_spears" -> ScopedCoreSpikes.candidate(a,i);
@@ -285,6 +345,7 @@ final class VerifiedLanes {
                  "trorigins:dragon_factor_scorch","trorigins:dragon_factor_storm" -> OriginsHeldFields.candidate(a,i);
             case "tensura:haki","tensura:hero_haki","tensura:mortal_fear","tensura:chosen_one","tensura:villain","trnightmare:true_hero" -> OriginsHeldFields.candidate(a,i);
             case "trorigins:dragon_spirit_haki" -> OriginsSpiritCoat.ready(a,i)||OriginsHeldFields.candidate(a,i);
+            case "trnightmare:soul_kindness" -> ScopedKindness.candidate(a,i);
             case "trnightmare:soul_patience" -> ScopedSoulPatience.candidate(a,i);
             case "tensuraxzs:ice_hunter" -> XzsIceHail.candidate(a,i);
             case "tensuraxzs:flame_sovereign" -> XzsSovereignRays.candidate(a,i);
@@ -306,7 +367,7 @@ final class VerifiedLanes {
             case "tensura:healthcare", "tensura:lighten", "tensura:wind_protection" -> wildSupport(a,i);
             case "tensura:protection", "tensura:strength_aspectual", "tensura:agility", "tensura:reinforcement" -> enhancement(a,i,0);
             case "foxablazeultimate:uriel" -> stagedFoxCleanse(a,i);
-            case "trnightmare:uriel_lord_of_oath" -> stagedUrielBarrier(a,i);
+            case "trnightmare:uriel_lord_of_oath" -> stagedUrielBarrier(a,i) || ScopedTimedControl.candidate(a,i);
             case "trnightmare:asmodeus" -> asmodeus(a,i,3);
             case "foxablazeultimate:fortuna" -> fortuna(a,i,3);
             case "tensura:reinforced_barrier" -> combatArt(a,i) || wardCaster(a,i);
@@ -318,17 +379,82 @@ final class VerifiedLanes {
             case "trnightmare:abyss_dragon_mode","trnightmare:meteor_iron_dragon_mode","trnightmare:miasma_dragon_mode","trnightmare:nature_ruin_dragon_mode" -> ScopedNightmareHybrids.candidate(a,i);
             case "tensura:thunder_rain" -> ScopedThunderCoat.candidate(a,i);
             case "tensura:thunder_orb" -> ScopedThunderOrb.candidate(a,i);
+            case "mysticism:corroder" -> ScopedMysticCorroder.candidate(a,i);
+            case "mysticism:butcher" -> ScopedNativeSelfStance.candidate(a,i);
+            case "mysticism:malleable" -> ScopedMysticHarden.candidate(a,i);
+            case "mysticism:constant" -> ScopedMysticConstantHealth.candidate(a,i);
+            case "traddon:total_reflection" -> ScopedPrismaticFracture.candidate(a,i);
             case "tensura:solar_rain" -> ScopedNativeLightVolley.candidate(a,i);
             case "tensura:ice_breaker","tensura:icicle_rain" -> ScopedChargeLances.candidate(a,i);
+            case "tensura:severer","trnightmare:camael" -> ScopedNativeSevererBlade.candidate(a,i);
+            case "trnightmare:convergence" -> ScopedBloodTechniques.candidate(a,i);
+            case "trnightmare:melancholy","trnightmare:qeteb" -> ScopedWoeHeavyHeart.candidate(a,i);
+            case "tensura:murderer" -> ScopedMurderer.candidate(a,a.getTarget(),i);
+            case "tensura:megiddo" -> ScopedNativeMegiddo.candidate(a,i);
+            case "tensura:liquidize" -> ScopedLiquidizePillar.candidate(a,i);
+            case "trnightmare:rising_dragon" -> ScopedRisingDragon.candidate(a,i);
+            case "trnightmare:crystal_pillar" -> ScopedCrystalPillar.candidate(a,i);
+            case "trnightmare:heaven_drop" -> ScopedHeavenDrop.candidate(a,i);
+            case "trnightmare:fire_dragon_sword_horn" -> ScopedSwordHorn.candidate(a,i);
+            case "trnightmare:corpse_bloom","trnightmare:raise_the_fallen" -> ScopedCorpseRites.candidate(a,i);
+            case "trnightmare:gravity_collapse" -> ScopedNuclearCollapse.candidate(a,i);
+            case "trnightmare:nuclear_flame" -> ScopedNuclearFlame.candidate(a,i);
+            case "trnightmare:sticky_charge" -> ScopedStickyCharge.candidate(a,i);
+            case "trnightmare:blast_step" -> ScopedBlastStep.candidate(a,i);
+            case "trnightmare:sky_dash" -> ScopedSkyDash.candidate(a,i);
+            case "trnightmare:shadow_bind" -> ScopedShadowBinding.candidate(a,i);
+            case "trnightmare:mental_taunt" -> ScopedMentalTaunt.candidate(a,i);
+            case "trnightmare:brilliant_flame" -> ScopedBrilliantFlame.candidate(a,i);
+            case "trnightmare:meltdowner","trnightmare:meltdowner_level_5" -> ScopedMeltdownerBeam.candidate(a,i);
+            case "trnightmare:chain_reaction" -> ScopedChainReaction.candidate(a,i);
+            case "trnightmare:annihilation_bloom" -> ScopedAnnihilationBloom.candidate(a,i);
+            case "trnightmare:burning_bullet","trnightmare:draconic_burst" -> ScopedKillingArts.candidate(a,i);
+            case "trnightmare:swallow_return" -> ScopedSwallowReturn.candidate(a,i);
+            case "trnightmare:triskelion" -> ScopedBenediction.candidate(a,i)||ScopedTriskelionPurification.candidate(a,i);
+            case "trnightmare:nuclear_cannon" -> ScopedFireChantBeam.candidate(a,i);
+            case "trnightmare:ark","trnightmare:ark_radiance","trnightmare:ark_holy_chest","trnightmare:ark_saints_coat" -> ScopedArkTwin.candidate(a,i);
+            case "trnightmare:moonless_draw","trnightmare:night_strike" -> ScopedMoonNightBlade.candidate(a,i);
+            case "trnightmare:vortex_punch","trnightmare:spiral_penetrator" -> ScopedBattlewillMotion.candidate(a,i);
+            case "trnightmare:destruction_storm","trnightmare:devastating_storm","trnightmare:ruin_tempest" -> ScopedBlackStorms.candidate(a,i);
             case "tensura:ice_blizzard","tensura:blizzard" -> ScopedBlizzardFields.candidate(a,i);
-            case "tensura:fire_storm","tensura:flare_circle" -> ScopedFlameJails.candidate(a,i);
+            case "tensura:fire_storm","tensura:flare_circle","tensura:ogre_flame" -> ScopedFlameJails.candidate(a,i);
             case "tensura:water_jail","tensura:airflow_shut" -> ScopedAspectualJails.candidate(a,i);
+            case "trnightmare:iron_dragon_sword" -> ScopedIronDragonSword.Input.INPUT.eligible(a,a.getTarget(),i);
+            case "tensura:gluttony","tensura:predator" -> ScopedCoreIsolation.candidate(a,i);
+            case "foxablazeultimate:beelzebuth" -> ScopedFoxSpecialties.candidate(ScopedFoxSpecialties.ISOLATION,a,i);
+            case "foxablazeultimate:samael" -> ScopedFoxSpecialties.candidate(ScopedFoxSpecialties.ANALYSIS,a,i);
+            case "trnightmare:hand_of_creation","trnightmare:designer","trnightmare:astarte" -> ScopedFurnaceRecovery.candidate(a,i);
+            case "trnightmare:hidden_void" -> ScopedHiddenVoid.candidate(a,i);
+            case "mysticism:provider","trnightmare:reprisal","trnightmare:vidar" -> ScopedEarnedPress.candidate(a,i);
+            case "trnightmare:lilith" -> ScopedLilithRestoration.candidate(a,i);
             case "tensura:law_manipulation","trnightmare:law_domination" -> ScopedLawCleanse.candidate(a,i);
-            case "tensura:infinity_prison","trnightmare:belphegor","trnightmare:uriel_lord_of_oath","trnightmare:uriel_lord_of_vow" -> ScopedTimedControl.candidate(a,i);
-            default -> ScopedMerlinPress.candidate(a,i) || ScopedTennoPress.candidate(a,i) || ScopedAuraBullet.candidate(a,i) || ScopedBattlewill.candidate(a,i) || ScopedBattlewillHolds.candidate(a,i) || SchoolControl.candidate(a,i) || SchoolBursts.candidate(a,i) || SchoolShots.candidate(a,i) || ScopedChantedSteel.candidate(a,i) || GrimoireBursts.candidate(a,i) || ScopedLumin.candidate(a,i) || ScopedPaper.candidate(a,i) || ScopedTime.candidate(a,i) || ScopedSkySupport.candidate(a,i) || ScopedPoisonSweeps.candidate(a,i) || SchoolZones.candidate(a,i) || ScopedMoldings.candidate(a,i) || HybridForms.candidate(a,i) || SlayerGravityCones.candidate(a,i) || SlayerSteps.candidate(a,i) || SlayerCoatings.candidate(a,i) || SlayerZones.candidate(a,i) || SlayerBursts.candidate(a,i) || SlayerLines.candidate(a,i) || SlayerSlams.candidate(a,i) || SlayerRushes.candidate(a,i) || SlayerHolds.candidate(a,i) || SlayerChannels.candidate(a,i) || SlayerVolley.candidate(a,i) || DragonContact.candidate(a,i) || SlayerArms.candidate(a,i) || SchoolWards.candidate(a,i);
+            case "tensura:infinity_prison","trnightmare:belphegor","trnightmare:uriel_lord_of_vow" -> ScopedTimedControl.candidate(a,i);
+            default -> ScopedNativeGrowth.candidate(a,i) || ScopedMerlinPress.candidate(a,i) || ScopedTennoPress.candidate(a,i) || ScopedAuraBullet.candidate(a,i) || ScopedBattlewill.candidate(a,i) || ScopedBattlewillHolds.candidate(a,i) || SchoolControl.candidate(a,i) || SchoolBursts.candidate(a,i) || SchoolShots.candidate(a,i) || ScopedChantedSteel.candidate(a,i) || GrimoireBursts.candidate(a,i) || ScopedLumin.candidate(a,i) || ScopedPaper.candidate(a,i) || ScopedTime.candidate(a,i) || ScopedSkySupport.candidate(a,i) || ScopedPoisonSweeps.candidate(a,i) || SchoolZones.candidate(a,i) || ScopedMoldings.candidate(a,i) || HybridForms.candidate(a,i) || SlayerGravityCones.candidate(a,i) || SlayerSteps.candidate(a,i) || SlayerCoatings.candidate(a,i) || SlayerZones.candidate(a,i) || SlayerBursts.candidate(a,i) || SlayerLines.candidate(a,i) || SlayerSlams.candidate(a,i) || SlayerRushes.candidate(a,i) || SlayerHolds.candidate(a,i) || SlayerChannels.candidate(a,i) || SlayerVolley.candidate(a,i) || DragonContact.candidate(a,i) || SlayerArms.candidate(a,i) || SchoolWards.candidate(a,i);
         };
     }
     static boolean allows(Mob a,ManasSkillInstance i,AciApi.Adapter mode){
+        if(mode instanceof NightmareBanishmentChannels b)return b.eligible(a,a.getTarget(),i);
+        if(mode instanceof NightmareChargedReleases charged)return charged.eligible(a,a.getTarget(),i);
+        if(mode instanceof NightmareThresholdChants chant)return chant.eligible(a,a.getTarget(),i);
+        if(mode instanceof ScopedInscribedBursts r)return r.eligible(a,r.select(a,i),i);
+        if(mode==ScopedPlantTrap.INPUT)return ScopedPlantTrap.candidate(a,i);
+        if(mode instanceof ScopedSoulAttacks r)return r.eligible(a,a.getTarget(),i);
+        if(mode instanceof ScopedProjection p)return p.eligible(a,a.getTarget(),i);
+        if(mode instanceof ScopedBlasterPress blaster)return blaster.eligible(a,a.getTarget(),i);
+        if(mode instanceof ScopedHuntPress hunt)return hunt.eligible(a,a.getTarget(),i);
+        if(mode instanceof ScopedCreationRocks rock)return rock.eligible(a,a.getTarget(),i);
+        if(mode instanceof ScopedElectricSpear)return mode==ScopedElectricSpear.adapter(i)&&ScopedElectricSpear.candidate(a,i);
+        if(mode==ScopedDivineSaiga.INPUT)return ScopedDivineSaiga.candidate(a,i);
+        if(mode instanceof ScopedStarvedCorrosion)return ScopedStarvedCorrosion.candidate(a,i);
+        if(mode==ScopedZombieBreath.INPUT)return ScopedZombieBreath.candidate(a,i);
+        if(mode==ScopedTuskNails.INPUT)return ScopedTuskNails.candidate(a,i);
+        if(mode==ScopedSunCircle.INPUT)return ScopedSunCircle.candidate(a,i);
+        if(mode==ScopedExterminateRay.INPUT)return ScopedExterminateRay.candidate(a,i);
+        if(mode==ScopedHatefulShiver.INPUT)return ScopedHatefulShiver.candidate(a,i);
+        if(mode==ScopedZinthosMeditation.INPUT)return ScopedZinthosMeditation.candidate(a,i);
+        if(mode==ScopedChainExplosion.INPUT)return ScopedChainExplosion.candidate(a,i);
+        if(mode==ScopedSwipe.INPUT)return ScopedSwipe.candidate(a,i);
+        if(mode==ScopedPiercingBlood.INPUT)return ScopedPiercingBlood.candidate(a,i);
         if(mode instanceof NativeRecoveryPulses)return NativeRecoveryPulses.candidate(a,i);
         if(mode==SpiritStagSolarBeam.INPUT)return SpiritStagSolarBeam.candidate(a,i);
         if(mode==SpiritStagSolarWave.INPUT)return SpiritStagSolarWave.candidate(a,i);
@@ -359,8 +485,10 @@ final class VerifiedLanes {
         if(ProcessorOverclock.routed(mode))return ProcessorOverclock.candidate(a,i);
         if(mode==GiantBatDrain.INPUT)return GiantBatDrain.eligible(a,i);
         if(mode==ScopedCometAzur.INPUT)return ScopedCometAzur.candidate(a,i);
+        if(mode instanceof ScopedSpiritUnion union)return union.eligible(a,a,i);
         if(mode==ScopedSlothRest.INPUT)return ScopedSlothRest.candidate(a,i);
         if(mode==ScopedMysticCounter.INPUT)return ScopedMysticCounter.candidate(a,i);
+        if(mode==ScopedCaptivator.UNVEIL)return mode.eligible(a,a.getTarget(),i);
         if(mode==ScopedMysticFixation.INPUT)return ScopedMysticFixation.candidate(a,i);
         if(mode==SpiderCarapace.INPUT)return SpiderCarapace.candidate(a,i);
         if(mode==WaterOrb.INPUT)return WaterOrb.candidate(a,i);
@@ -369,11 +497,14 @@ final class VerifiedLanes {
         if(mode==OriginsHeldFields.INPUT||OriginsHeldFields.heroInput(mode))return mode==OriginsHeldFields.input(i)&&OriginsHeldFields.candidate(a,i);
         if(mode instanceof ScopedHazyPetals r)return r==ScopedHazyPetals.adapter(i)&&ScopedHazyPetals.candidate(a,i);
         if(mode instanceof ScopedNativeBladeDashes r)return r==ScopedNativeBladeDashes.adapter(i)&&ScopedNativeBladeDashes.candidate(a,i);
+        if(mode==ScopedFoxHellSniper.INPUT)return ScopedFoxHellSniper.candidate(a,i);
         if(mode==ScopedCoreThunder.INPUT)return ScopedCoreThunder.candidate(a,i);
         if(mode instanceof ScopedCoreMusician music)return music.eligible(a,a.getTarget(),i);
         if(mode instanceof ScopedNativeShields r)return r==ScopedNativeShields.adapter(i)&&ScopedNativeShields.candidate(a,i);
         if(mode==ScopedWindTornado.INPUT)return ScopedWindTornado.candidate(a,i);
         if(mode instanceof ScopedCoreBeams b)return b==ScopedCoreBeams.adapter(i)&&ScopedCoreBeams.candidate(a,i);
+        if(mode instanceof ScopedDarknessPair d)return d==ScopedDarknessPair.adapter(i)&&ScopedDarknessPair.candidate(a,i);
+        if(mode==ScopedTempoField.INPUT)return ScopedTempoField.candidate(a,i);
         if(mode==ScopedTimeAccelerate.INPUT)return ScopedTimeAccelerate.candidate(a,i);
         if(mode instanceof ScopedGracePulses g)return g.eligible(a,a.getTarget(),i);
         if(mode instanceof ScopedGraceZones g)return g==ScopedGraceZones.adapter(i)&&g.eligible(a,a.getTarget(),i);
@@ -383,16 +514,22 @@ final class VerifiedLanes {
         if(mode==ScopedChargedFlight.INPUT)return ScopedChargedFlight.candidate(a,i);
         if(mode instanceof ScopedLavaAssault r)return r.eligible(a,a.getTarget(),i);
         if(mode instanceof ScopedCoreFlight r)return r.eligible(a,a.getTarget(),i);
+        if(mode==ScopedDarkChi.INPUT)return ScopedDarkChi.INPUT.eligible(a,a.getTarget(),i);
+        if(mode==ScopedDevour.INPUT)return ScopedDevour.INPUT.eligible(a,a.getTarget(),i);
+        if(mode==ScopedHaemalCrown.INPUT)return ScopedHaemalCrown.INPUT.eligible(a,a.getTarget(),i);
         if(mode==ScopedCrimsonThorns.INPUT)return ScopedCrimsonThorns.INPUT.eligible(a,a.getTarget(),i);
         if(mode instanceof ScopedBloodTechniques b)return b==ScopedBloodTechniques.adapter(i)&&ScopedBloodTechniques.candidate(a,i);
         if(mode instanceof ScopedDualDragonForms c)return c==ScopedDualDragonForms.adapter(i)&&ScopedDualDragonForms.candidate(a,i);
+        if(mode==ScopedSearchEnemy.INPUT)return ScopedSearchEnemy.candidate(a,i);
         if(mode instanceof ScopedCoreClouds c)return c==ScopedCoreClouds.adapter(i)&&ScopedCoreClouds.candidate(a,i);
         if(mode instanceof ScopedNativeCleaves s)return s==ScopedNativeCleaves.adapter(i)&&ScopedNativeCleaves.candidate(a,i);
         if(mode instanceof ScopedCoreSpikes s)return s==ScopedCoreSpikes.adapter(i)&&ScopedCoreSpikes.candidate(a,i);
         if(mode instanceof ScopedFireWalls f)return f==ScopedFireWalls.adapter(i)&&ScopedFireWalls.candidate(a,i);
+        if(mode==ScopedAscensionDisintegration.INPUT)return ScopedAscensionDisintegration.candidate(a,i);
         if(mode instanceof ScopedAscensionHalo h)return h==ScopedAscensionHalo.adapter(i)&&h.eligible(a,a.getTarget(),i);
         if(mode==OriginsSpiritCoat.INPUT)return OriginsSpiritCoat.ready(a,i);
         if(mode==XzsHeatBlade.INPUT)return XzsHeatBlade.candidate(a,i);
+        if(mode==ScopedKindness.INPUT)return ScopedKindness.candidate(a,i);
         if(mode==ScopedSoulPatience.INPUT)return ScopedSoulPatience.candidate(a,i);
         if(mode==XzsIceHail.INPUT)return XzsIceHail.candidate(a,i);
         if(mode==XzsSovereignRays.INPUT)return XzsSovereignRays.candidate(a,i);
@@ -409,17 +546,73 @@ final class VerifiedLanes {
         if(ScopedFields.tracked(mode))return mode==ScopedFields.adapter(i)&&ScopedFields.candidate(a,i);
         if(SlayerMarks.delayed(mode))return SlayerMarks.candidate(a,i);
         if(mode instanceof HybridForms)return mode==HybridForms.adapter(i)&&HybridForms.candidate(a,i);
+        if(mode==ScopedFrostBlizzard.INPUT)return ScopedFrostBlizzard.candidate(a,i);
+        if(mode==ScopedTrueDragonFreezingBreath.INPUT)return ScopedTrueDragonFreezingBreath.candidate(a,i);
+        if(mode==ScopedWhiteFlame.INPUT)return ScopedWhiteFlame.candidate(a,i);
+        if(mode==ScopedStarfallRush.INPUT)return ScopedStarfallRush.candidate(a,i);
+        if(mode instanceof ScopedVoidRoutes r)return r==ScopedVoidRoutes.adapter(i)&&r.candidate(a,i);
+        if(mode instanceof ScopedKyuremPulse r)return r.candidate(a,i);
         if(mode==SchoolControl.INPUT)return SchoolControl.candidate(a,i);
+        if(mode==ScopedNativeMindPress.INPUT)return ScopedNativeMindPress.candidate(a,i);
+        if(mode==ScopedMarionette.INPUT)return ScopedMarionette.candidate(a,i);
+        if(mode==ScopedNativeDominance.INPUT)return ScopedNativeDominance.candidate(a,i);
+        if(mode instanceof ScopedNightmareBodies r)return r==ScopedNightmareBodies.adapter(i)&&ScopedNightmareBodies.candidate(a,i);
+        if(mode instanceof ScopedAddonRadial r)return r==ScopedAddonRadial.adapter(i)&&ScopedAddonRadial.candidate(a,i);
+        if(mode==ScopedNativeGrowth.INPUT)return ScopedNativeGrowth.candidate(a,i);
         if(mode==SchoolBursts.INPUT)return SchoolBursts.candidate(a,i);
         if(mode==SchoolShots.INPUT)return SchoolShots.candidate(a,i);
         if(mode==ScopedChantedSteel.INPUT)return ScopedChantedSteel.candidate(a,i);
         if(mode instanceof ScopedMerlinPress)return ScopedMerlinPress.candidate(a,i);
         if(mode instanceof ScopedNightmareHybrids h)return h==ScopedNightmareHybrids.adapter(i)&&ScopedNightmareHybrids.candidate(a,i);
+        if(mode==ScopedIronDragonSword.Input.INPUT)return ScopedIronDragonSword.Input.INPUT.eligible(a,a.getTarget(),i);
+        if(mode instanceof ScopedCoreIsolation)return mode==ScopedCoreIsolation.adapter(i)&&ScopedCoreIsolation.candidate(a,i);
+        if(mode instanceof ScopedFoxSpecialties q)return ScopedFoxSpecialties.candidate(q,a,i);
+        if(mode==ScopedHiddenVoid.INPUT)return ScopedHiddenVoid.candidate(a,i);
+        if(mode instanceof ScopedFurnaceRecovery)return mode==ScopedFurnaceRecovery.adapter(i)&&ScopedFurnaceRecovery.candidate(a,i);
+        if(mode instanceof NightmareStatePress r)return r==NightmareStatePress.adapter(i)&&NightmareStatePress.candidate(a,i);
+        if(mode instanceof ScopedEarnedPress)return mode==ScopedEarnedPress.adapter(i)&&ScopedEarnedPress.candidate(a,i);
+        if(mode instanceof ScopedLilithRestoration)return mode==ScopedLilithRestoration.adapter(i)&&ScopedLilithRestoration.candidate(a,i);
         if(mode instanceof ScopedLawCleanse)return ScopedLawCleanse.adapter(i)==mode&&ScopedLawCleanse.candidate(a,i);
         if(mode==ScopedThunderCoat.INPUT)return ScopedThunderCoat.adapter(i)==mode&&ScopedThunderCoat.candidate(a,i);
         if(mode==ScopedThunderOrb.INPUT)return ScopedThunderOrb.adapter(i)==mode&&ScopedThunderOrb.candidate(a,i);
+        if(mode==ScopedMysticCorroder.INPUT)return ScopedMysticCorroder.candidate(a,i);
+        if(mode==ScopedNativeSelfStance.BUTCHER)return ScopedNativeSelfStance.candidate(a,i);
+        if(mode==ScopedMysticHarden.INPUT)return ScopedMysticHarden.candidate(a,i);
+        if(mode==ScopedMysticConstantHealth.INPUT)return ScopedMysticConstantHealth.candidate(a,i);
+        if(mode==ScopedPrismaticFracture.INPUT)return ScopedPrismaticFracture.candidate(a,i);
         if(mode==ScopedNativeLightVolley.SOLAR)return ScopedNativeLightVolley.candidate(a,i);
         if(mode instanceof ScopedChargeLances)return ScopedChargeLances.adapter(i)==mode&&ScopedChargeLances.candidate(a,i);
+        if(mode instanceof ScopedNativeSevererBlade b)return b==ScopedNativeSevererBlade.adapter(i)&&ScopedNativeSevererBlade.candidate(a,i);
+        if(mode==ScopedWoeHeavyHeart.INPUT)return ScopedWoeHeavyHeart.candidate(a,i);
+        if(mode==ScopedWrathReactor.INPUT)return ScopedWrathReactor.candidate(a,i);
+        if(mode==ScopedMurderer.INPUT)return ScopedMurderer.candidate(a,a.getTarget(),i);
+        if(mode instanceof ScopedNativeMegiddo)return ScopedNativeMegiddo.candidate(a,i);
+        if(mode==ScopedLiquidizePillar.INPUT)return ScopedLiquidizePillar.candidate(a,i);
+        if(mode==ScopedRisingDragon.INPUT)return ScopedRisingDragon.candidate(a,i);
+        if(mode==ScopedCrystalPillar.INPUT)return ScopedCrystalPillar.candidate(a,i);
+        if(mode==ScopedHeavenDrop.INPUT)return ScopedHeavenDrop.candidate(a,i);
+        if(mode==ScopedSwordHorn.INPUT)return ScopedSwordHorn.candidate(a,i);
+        if(mode instanceof ScopedCorpseRites)return ScopedCorpseRites.candidate(a,i);
+        if(mode==ScopedNuclearCollapse.INPUT)return ScopedNuclearCollapse.candidate(a,i);
+        if(mode==ScopedNuclearFlame.INPUT)return ScopedNuclearFlame.candidate(a,i);
+        if(mode==ScopedStickyCharge.INPUT)return ScopedStickyCharge.candidate(a,i);
+        if(mode==ScopedBlastStep.INPUT)return ScopedBlastStep.candidate(a,i);
+        if(mode==ScopedSkyDash.INPUT)return ScopedSkyDash.candidate(a,i);
+        if(mode==ScopedShadowBinding.INPUT)return ScopedShadowBinding.candidate(a,i);
+        if(mode==ScopedMentalTaunt.INPUT)return ScopedMentalTaunt.candidate(a,i);
+        if(mode==ScopedBrilliantFlame.INPUT)return ScopedBrilliantFlame.candidate(a,i);
+        if(mode==ScopedMeltdownerBeam.INPUT)return ScopedMeltdownerBeam.candidate(a,i);
+        if(mode==ScopedChainReaction.INPUT)return ScopedChainReaction.candidate(a,i);
+        if(mode==ScopedAnnihilationBloom.INPUT)return ScopedAnnihilationBloom.candidate(a,i);
+        if(mode instanceof ScopedKillingArts)return ScopedKillingArts.adapter(i)==mode&&ScopedKillingArts.candidate(a,i);
+        if(mode==ScopedSwallowReturn.INPUT)return ScopedSwallowReturn.candidate(a,i);
+        if(mode==ScopedTriskelionPurification.INPUT)return ScopedTriskelionPurification.adapter(i)==mode&&ScopedTriskelionPurification.candidate(a,i);
+        if(mode==ScopedBenediction.INPUT)return ScopedBenediction.adapter(i)==mode&&ScopedBenediction.candidate(a,i);
+        if(mode==ScopedFireChantBeam.CANNON)return ScopedFireChantBeam.adapter(i)==mode&&ScopedFireChantBeam.candidate(a,i);
+        if(mode instanceof ScopedArkTwin)return ScopedArkTwin.adapter(i)==mode&&ScopedArkTwin.candidate(a,i);
+        if(mode instanceof ScopedMoonNightBlade)return ScopedMoonNightBlade.adapter(i)==mode&&ScopedMoonNightBlade.candidate(a,i);
+        if(mode instanceof ScopedBattlewillMotion)return ScopedBattlewillMotion.adapter(i)==mode&&ScopedBattlewillMotion.candidate(a,i);
+        if(mode instanceof ScopedBlackStorms)return ScopedBlackStorms.adapter(i)==mode&&ScopedBlackStorms.candidate(a,i);
         if(mode instanceof ScopedBlizzardFields)return ScopedBlizzardFields.adapter(i)==mode&&ScopedBlizzardFields.candidate(a,i);
         if(mode instanceof ScopedFlameJails)return ScopedFlameJails.adapter(i)==mode&&ScopedFlameJails.candidate(a,i);
         if(mode instanceof ScopedAspectualJails)return ScopedAspectualJails.adapter(i)==mode&&ScopedAspectualJails.candidate(a,i);
@@ -455,10 +648,21 @@ final class VerifiedLanes {
         if(mode==SlayerGravityCones.INPUT)return SlayerGravityCones.candidate(a,i);
         if(mode==SlayerSteps.INPUT)return SlayerSteps.candidate(a,i);
         if(mode==SlayerCoatings.INPUT)return SlayerCoatings.candidate(a,i);
+        if(mode instanceof ScopedSoulOffense)return ScopedSoulOffense.candidate(a,i);
+        if(mode==ScopedMolecularControl.INPUT)return ScopedMolecularControl.candidate(a,i);
+        if(mode==ScopedEscapeAnchor.INPUT)return ScopedEscapeAnchor.candidate(a,i);
+        if(mode==ScopedExplosionField.INPUT)return ScopedExplosionField.candidate(a,i);
+        if(mode==ScopedMudHands.INPUT)return ScopedMudHands.candidate(a,i);
+        if(mode==ScopedMagmaSurge.INPUT)return ScopedMagmaSurge.candidate(a,i);
+        if(mode instanceof ScopedEarthConstructs)return ScopedEarthConstructs.candidate(a,i);
+        if(mode instanceof ScopedNativeAuraVolleys)return ScopedNativeAuraVolleys.candidate(a,i);
         if(mode==SlayerZones.INPUT)return SlayerZones.candidate(a,i);
         if(mode==ScopedGravityGodOrbit.INPUT)return ScopedGravityGodOrbit.aim(a,a.getTarget(),i);
         if(mode==ScopedGravitySingularity.INPUT)return ScopedGravitySingularity.candidate(a,i);
         if(mode==ScopedDevilZeroth.INPUT)return ScopedDevilZeroth.candidate(a,i);
+        if(mode==ScopedArcaneBeams.INPUT)return ScopedArcaneBeams.candidate(a,i);
+        if(mode==ScopedSkyCyclones.INPUT)return ScopedSkyCyclones.candidate(a,i);
+        if(mode==ScopedSlayerStrikeMarks.INPUT)return ScopedSlayerStrikeMarks.candidate(a,i);
         if(mode==SlayerBursts.INPUT)return SlayerBursts.candidate(a,i);
         if(mode==SlayerLines.INPUT)return SlayerLines.candidate(a,i);
         if(mode==SlayerSlams.INPUT)return SlayerSlams.candidate(a,i);
@@ -829,6 +1033,53 @@ final class VerifiedLanes {
     }
 
     // Neither an elemental identity nor a configured species supplies a learned spell.
+    // The contact and tick providers retain their own exact profile, skill and mode gates.
+    // Additional bodies only for handlers that recheck the original actor and target at commit.
+    // No skill grants, extra scheduling or implicit opt-in to another provider.
+    static boolean fieldInput(Mob a,net.minecraft.world.entity.LivingEntity enemy,ManasSkillInstance i){
+        if(!Settings.scopedFieldInputs||a==null||i==null||!(enemy instanceof Zombie t)||t.getClass()!=Zombie.class
+            ||a.getClass()==GoblinEntity.class||!fieldSpecies(a)||!(a instanceof TamableAnimal tame)
+            ||tame.isTame()||tame.getOwnerUUID()!=null||tame.isOrderedToSit()||a.isBaby()||t.isBaby()
+            ||a.isVehicle()||a.isPassenger()||a.isUsingItem()||a.isSleeping()||a.isShiftKeyDown()
+            ||a.hasInfiniteMaterials()||a.isInvulnerable()||t.isInvulnerable()||a.isNoAi()||t.isNoAi()
+            ||!(a.level() instanceof net.minecraft.server.level.ServerLevel w)||!w.getServer().isSameThread()
+            ||w.getEntity(a.getUUID())!=a||w.getEntity(t.getUUID())!=t||i.getParentSkill()!=null||i.isSubInstance()
+            ||i.isToggled()||i.isTemporarySkill()||i.shouldRemove()||!Double.isFinite(i.getMastery())||i.getMastery()<0D
+            ||!pinnedCore()||!StockCastOwnership.pinnedPair()||!OfflinePackProjectileProfile.matches()
+            ||Combat.operatorDisabled(a)||SpellcraftPriority.blocks(a)||StockCastOwnership.blocksAci(t)
+            ||!ScopedNightmareSlotReactions.ordinary(a,t)||Combat.owner(a)!=null||!Combat.ordinaryMovementMob(a)
+            ||!fieldOpponent(a,t)||Combat.currentHostile(a)!=t||!a.hasLineOfSight(t)
+            ||w.players().stream().anyMatch(p->p.distanceToSqr(a)<=4096||p.distanceToSqr(t)<=4096))return false;
+        var b=io.github.manasmods.manascore.skill.api.SkillAPI.getSkillsFrom(a);
+        var data=TensuraStorages.getExistenceFrom(a);
+        return b!=null&&b.getOwner()==a&&i.getOwningStorage()==b&&b.getSkill(i.getSkillId()).orElse(null)==i
+            &&data!=null&&data.getPermanentOwner()==null&&data.getTemporaryOwner()==null&&data.getSleepModeTime()<=0;
+    }
+    // Keep the original actor gate separate. Require an operational stock chant veto
+    // as well as the shared field checks at admission, payment and effect ownership.
+    static boolean fieldAddonInput(Mob actor,Mob foe,ManasSkillInstance skill) {
+        return Settings.scopedFieldAddonInputs && Settings.nativeSpellcraftPriority
+            && !actor.getPersistentData().contains("trnightmare_taught_spells")
+            && fieldInput(actor,foe,skill);
+    }
+    static boolean fieldResponseBody(Mob actor) {
+        return Settings.scopedFieldResponses && actor.getClass()!=GoblinEntity.class && fieldSpecies(actor);
+    }
+    static boolean fieldResponseFighter(Mob actor,Mob target) {
+        if(!fieldResponseBody(actor)||!(actor instanceof TamableAnimal tame)||tame.isOrderedToSit()
+            ||tame.isTame()||tame.getOwnerUUID()!=null||Combat.owner(actor)!=null
+            ||!Combat.ordinaryMovementMob(actor)||Combat.currentHostile(actor)!=target
+            ||!fieldOpponent(actor,target))return false;
+        var data=TensuraStorages.getExistenceFrom(actor);
+        return data!=null&&data.getPermanentOwner()==null&&data.getTemporaryOwner()==null;
+    }
+
+    static boolean goldenRuleField(Mob actor, ManasSkillInstance skill) {
+        return Settings.scopedGoldenRuleField && skill.getSkill()!=null && fieldClass(actor,skill)
+            && (actor.getClass()==OrcEntity.class || actor.getClass()==LizardmanEntity.class)
+            && Combat.currentHostile(actor)==actor.getTarget();
+    }
+
     private static boolean fieldClass(Mob actor, ManasSkillInstance skill) {
         return actor.getClass() == GoblinEntity.class || actor.getClass() == OrcEntity.class
             || actor.getClass() == LizardmanEntity.class && ((LizardmanEntity)actor).getCurrentEvolutionState() > 0
@@ -926,17 +1177,6 @@ final class VerifiedLanes {
 
     static boolean invigorateCaster(Mob a,ManasSkillInstance i){
         if(!ChefSelfHeal.invigorate(i)||!resistanceProfile()||!fieldSpecies(a)||!(PlainCoreInstall.MATCH_250?eligibleFighter(a,i):packActor(a,i))
-            ||i.isTemporarySkill()||!(i.getMastery()>=0)||i.isMastered(a)||a.isUsingItem()||a.isSleeping()
-            ||!(a.getTarget() instanceof Mob t)||t.getTarget()!=a||!Combat.ordinaryMovementMob(t)
-            ||!Combat.eligibleBaseDelayedAttack(a,t)||a.distanceToSqr(t)>144||NativeOrigins.changing(a)
-            ||!NativeOwnership.confirmedUnowned(a)||!NativeOwnership.confirmedUnowned(t)
-            ||!NativeOwnership.singleOwnerLane(a,t,null)||SerpentLance.summoned(a)||SerpentLance.summoned(t)
-            ||a.level().getNearestPlayer(a,48)!=null)return false;
-        var b=io.github.manasmods.manascore.skill.api.SkillAPI.getSkillsFrom(a);
-        return b!=null&&b.getSkill(i.getSkillId()).orElse(null)==i;
-    }
-    static boolean invigorateCaster(Mob a,ManasSkillInstance i){
-        if(!ChefSelfHeal.invigorate(i)||!resistanceProfile()||!fieldSpecies(a)||!eligibleFighter(a,i)
             ||i.isTemporarySkill()||!(i.getMastery()>=0)||i.isMastered(a)||a.isUsingItem()||a.isSleeping()
             ||!(a.getTarget() instanceof Mob t)||t.getTarget()!=a||!Combat.ordinaryMovementMob(t)
             ||!Combat.eligibleBaseDelayedAttack(a,t)||a.distanceToSqr(t)>144||NativeOrigins.changing(a)

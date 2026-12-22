@@ -92,7 +92,7 @@ public enum ScopedGravityGodOrbit implements AciApi.Adapter {
             if(skill.spell()!=Native.SPELL||skill.element()!=ArcaneSlayerElement.GRAVITY_GOD
                 ||SlayerForms.chargeBit(Native.SPELL)!=0L||!SlayerForms.canStart(a,Native.SPELL)
                 ||!(art instanceof OrbitArt c)||c.getClass()!=OrbitArt.class
-                ||c.castTicks()!=0||skill.getCastingTime(i,a)!=0||skill.getMagiculeCost(a,i,0)!=MP||skill.getAuraCost(a,i,0)!=0
+                ||c.castTicks()!=0||skill.getCastingTime(i,a)!=1||skill.getMagiculeCost(a,i,0)!=MP||skill.getAuraCost(a,i,0)!=0
                 ||c.magiculeCost!=MP||c.cooldown!=COOLDOWN||c.durationSeconds!=20||c.stones!=STONES
                 ||c.radius!=RADIUS||c.fireTicks!=CADENCE||c.range!=SEEK||c.damage!=DIRECT||c.effectSeconds!=HEAVY_SECONDS
                 ||c.blockChance!=.5d)return null;
@@ -146,15 +146,18 @@ public enum ScopedGravityGodOrbit implements AciApi.Adapter {
             &&queueClear(ScopedGravitySingularityQueues.aci$shots(),a)&&queueClear(ScopedGravitySingularityQueues.aci$splits(),a);}
         catch(RuntimeException|LinkageError failClosed){return false;}
     }
-    static boolean aim(Mob a,LivingEntity t,ManasSkillInstance i){
+    static boolean chargeAuthority(Mob a,LivingEntity t,ManasSkillInstance i){
         var art=shape(a,i);
         return pair(a,t,i,art)&&a.onGround()&&((Mob)t).onGround()&&DragonDashes.floorPose(a)
             &&a.distanceToSqr(t)>=16&&a.distanceToSqr(t)<=SEEK*SEEK&&a.hasLineOfSight(t)&&budget(a,i)&&queueReady(a)
-            &&ScopedGoldDevilCharge.quietReady(a)&&bounds((ServerLevel)a.level(),new AABB(a.getEyePosition(),t.getBoundingBox().getCenter()).inflate(RADIUS+2));
+            &&bounds((ServerLevel)a.level(),new AABB(a.getEyePosition(),t.getBoundingBox().getCenter()).inflate(RADIUS+2));
+    }
+    static boolean aim(Mob a,LivingEntity t,ManasSkillInstance i){
+        return chargeAuthority(a,t,i)&&ScopedGoldDevilCharge.ready(a,i);
     }
     public AciApi.Role role(){return AciApi.Role.DAMAGE;}
     public int mode(){return 0;}
-    public int castTicks(Mob a,ManasSkillInstance i){return 0;}
+    public int castTicks(Mob a,ManasSkillInstance i){return 1;}
     public double range(Mob a,ManasSkillInstance i){return SEEK;}
     public double priority(){return 80;}
     public LivingEntity select(Mob a,ManasSkillInstance i){return a.getTarget();}
@@ -163,7 +166,7 @@ public enum ScopedGravityGodOrbit implements AciApi.Adapter {
         if(START.get()!=null||!(t instanceof Mob foe)||!aim(a,t,i))return false;
         var r=new Run(a,foe,i,key,shape(a,i));START.set(r);
         try{
-            boolean stopped=ScopedGoldDevilCharge.releaseQuiet(a,i,key,()->input(r),nativeRelease);
+            boolean stopped=ScopedGoldDevilCharge.release(a,t,i,key,nativeRelease);
             r.committed=stopped&&r.paid&&r.orbit!=null&&!r.revoked&&i.getCoolDown(0)==COOLDOWN&&authority(r)
                 &&ScopedGravityGodOrbitQueue.aci$orbits().get(a.getUUID())==r.orbit;
             return r.committed;

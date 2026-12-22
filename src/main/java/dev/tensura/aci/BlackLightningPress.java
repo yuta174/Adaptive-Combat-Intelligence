@@ -227,7 +227,8 @@ public final class BlackLightningPress {
     private static boolean shape(TensuraLightningBolt bolt,Mark m){
         var t=m.tuning;
         return (!m.normal()?bolt.getClass()==BlackLightningBolt.class
-            :bolt.getClass()==io.github.manasmods.tensura.entity.magic.lightning.LightningBolt.class&&bolt.getCause()==null)
+            :(m.thunder!=null&&m.thunder.purple?bolt.getClass().getName().equals(ScopedCoreThunder.PURPLE_BOLT)
+              :bolt.getClass()==io.github.manasmods.tensura.entity.magic.lightning.LightningBolt.class)&&bolt.getCause()==null)
             &&bolt.level()==m.level&&bolt.getOwner()==m.input.actor()
             &&bolt.getMode()==0&&bolt.position().equals(m.origin)
             &&(m.orb==null?bolt.getSkill()==m.input.skill()
@@ -235,7 +236,9 @@ public final class BlackLightningPress {
                  &&ScopedThunderOrb.ID.equals(m.orbMetadata.getSkillId()))
             &&bolt.getRadius()==t.radius&&bolt.getTensuraDamage()==t.primary&&bolt.getSecondaryDamage()==t.secondary
             &&bolt.getMpCost()==t.mp&&bolt.getApCost()==t.ap&&bolt.getAdditionalVisual()==(m.orb!=null?2:m.thunder!=null?1:m.mystic==null?5:m.mystic.visual)
-            &&!bolt.isInWaterOrBubble()&&!bolt.isElementalAttack()&&bolt.getElement()==null
+            &&!bolt.isInWaterOrBubble()
+            &&(m.thunder!=null&&m.thunder.purple?bolt.isElementalAttack()&&bolt.getElement()==io.github.manasmods.tensura.ability.magic.Element.DARKNESS
+                    :!bolt.isElementalAttack()&&bolt.getElement()==null)
             &&dry(m.level,bolt.blockPosition());
     }
     public static boolean spawn(Level level,Entity entity,LivingEntity actor,ManasSkillInstance skill,int key,int mode,BooleanSupplier add){
@@ -361,7 +364,8 @@ public final class BlackLightningPress {
                 &&(m.orb!=null?ds.tensura$getAbilityInstance()==m.orbMetadata
                     &&(source.is(TensuraDamageTypes.MAGIC_GENERIC)||source.is(TensuraDamageTypes.LIGHTNING))
                     :ds.tensura$getAbilityInstance()==m.input.skill()
-                     &&source.is(m.thunder!=null?TensuraDamageTypes.MAGIC_GENERIC:TensuraDamageTypes.LIGHTNING)));
+                     &&source.is(m.thunder==null?TensuraDamageTypes.LIGHTNING
+                                           :m.thunder.purple?ScopedCoreThunder.PURPLE_DAMAGE:TensuraDamageTypes.MAGIC_GENERIC)));
     }
     private static double spirit(LivingEntity target){
         var x=TensuraStorages.getExistenceFrom(target);

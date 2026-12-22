@@ -121,7 +121,7 @@ public enum ScopedMerlinPress implements AciApi.Adapter {
             ||a.isBaby()||t.isBaby()||a.isRemoved()||t.isRemoved()||t.isInvulnerable()||!t.isPickable()||t.isPassenger()||t.isVehicle()
             ||a.isPassenger()||a.isVehicle()||a.isSleeping()||a.isUsingItem()||a.isShiftKeyDown()||a.distanceToSqr(t)<16
             ||a.distanceToSqr(t)>576||NativeOrigins.changing(a)||StockCastOwnership.blocksAci(a)||SerpentLance.summoned(a)
-            ||SerpentLance.summoned(t)||Grimoire.isThrall(a)||Grimoire.isThrall(t)||!NativeOwnership.confirmedUnowned(a)
+            ||(!(t instanceof net.minecraft.world.entity.Mob)||SerpentLance.summoned((net.minecraft.world.entity.Mob)t))||Grimoire.isThrall(a)||Grimoire.isThrall(t)||!NativeOwnership.confirmedUnowned(a)
             ||!NativeOwnership.confirmedUnowned(t)||!NativeOwnership.singleOwnerLane(a,t,null)||w.getNearestPlayer(a,64)!=null
             ||w.getNearestPlayer(t,64)!=null||!Combat.eligibleBaseDelayedAttack(a,t)||!a.hasLineOfSight(t)
             ||m==null||sponsor(a)!=m||MerlinProjectionEntity.of(a)!=null||!learned(i)||i.isToggled()||i.isMastered(a)

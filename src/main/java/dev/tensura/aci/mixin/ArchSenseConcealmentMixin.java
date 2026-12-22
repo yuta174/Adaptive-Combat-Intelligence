@@ -3,6 +3,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.tensura.aci.ArchMagicSense;
 import dev.tensura.aci.EndermanShadowVeil;
+import dev.tensura.aci.ScopedMurderer;
 import java.util.List;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -19,6 +20,8 @@ abstract class ArchSenseConcealmentMixin {
  }
  @WrapOperation(method="presenceConcealing",at=@At(value="INVOKE",target="Lio/github/manasmods/tensura/util/SubordinateHelper;removeTarget(Lnet/minecraft/world/entity/Mob;)V"))
  private static void aci$trySense(Mob watcher,Operation<Void> nativeClear,LivingEntity concealed,double radius){
-  if(!ArchMagicSense.defend(watcher,concealed,radius))nativeClear.call(watcher);
+  ScopedMurderer.clear(concealed,watcher,radius,()->{
+    if(!ArchMagicSense.defend(watcher,concealed,radius))nativeClear.call(watcher);
+  });
  }
 }

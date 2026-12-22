@@ -31,7 +31,7 @@ public enum ScopedTime implements AciApi.Adapter {
     public static final String PKG="com.github.hvnbael.trnightmare.ability.magic.time.";
     public static final String ENTROPY=PKG+"EntropyMagic", STEAL=PKG+"TimeStealMagic", TIME=PKG+"TimeMagic", AGING=TIME+"$Aging";
     private enum Lane {
-        SIPHON("time_steal",STEAL,0,800,16,14), AGE("entropy",ENTROPY,40,42000,24,20);
+        SIPHON("time_steal",STEAL,1,800,16,14), AGE("entropy",ENTROPY,40,42000,24,20);
         final String id,type;final int ticks,mp,ray,reach;
         Lane(String id,String type,int ticks,int mp,int ray,int reach){
             this.id=id;this.type=type;this.ticks=ticks;this.mp=mp;this.ray=ray;this.reach=reach;
@@ -68,7 +68,7 @@ public enum ScopedTime implements AciApi.Adapter {
             Lane f=null;for(var l:Lane.values())if(l.id.equals(i.getSkillId().getPath())&&l.type.equals(m.getClass().getName()))f=l;
             if(f==null||a!=null&&(m.getCastingTime(i,a)!=f.ticks||m.getMagiculeCost(a,i,0)!=f.mp||m.getAuraCost(a,i,0)!=0))return null;
             var c=NightmareTimeMagicConfig.get();
-            if(f==Lane.SIPHON){var p=c.TimeSteal;return p.cooldown==3&&p.range==16&&p.damage==25.31f&&p.slownessAmplifier==1
+            if(f==Lane.SIPHON){var p=c.TimeSteal;return p.castTicks==0&&p.cooldown==3&&p.range==16&&p.damage==25.31f&&p.slownessAmplifier==1
                 &&p.slownessTicks==60&&p.reserveSeconds==5&&p.bossMultiplier==2&&c.TimeReserve.maxSecondsUnlearned==20
                 &&c.TimeReserve.maxSeconds==60?f:null;}
             var p=c.Entropy;return p.cooldown==50&&p.range==24&&p.durationTicks==160&&p.maxHealthFractionPerSecond==.04f

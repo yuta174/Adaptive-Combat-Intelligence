@@ -25,4 +25,10 @@ abstract class ScopedFlameJailFactoryMixin {
     private static boolean aci$leasedFirstFlareBody(Level w,Entity e,Operation<Boolean> original){
         return ScopedFlameJails.physicalBody(w,e,false,()->original.call(w,e));
     }
+    @WrapOperation(method=ACI_FACTORY,require=1,at=@At(value="INVOKE",
+        target="Lio/github/manasmods/tensura/entity/magic/barrier/BarrierEntity;increaseLife(I)V"))
+    private static void aci$oneOgreNativeExtension(BarrierEntity body,int ticks,Operation<Void> original){
+        ScopedFlameJails.nativeFlareGrowth(body,ticks,()->original.call(body,ticks));
+    }
+
 }

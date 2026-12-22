@@ -88,7 +88,7 @@ public enum ScopedRequip implements AciApi.Adapter {
             ||!(a.level() instanceof ServerLevel w)||!w.getServer().isSameThread()||w.getEntity(a.getUUID())!=a||w.getEntity(t.getUUID())!=t
             ||t.level()!=w||(a.getTarget()!=t||((Mob)t).getTarget()!=a)||!Combat.eligibleBaseDelayedAttack(a,t)
             ||!Combat.ordinaryMovementMob(a)||StockCastOwnership.blocksAci(a)||!NativeOwnership.confirmedUnowned(a)
-            ||!NativeOwnership.confirmedUnowned(t)||!NativeOwnership.singleOwnerLane(a,t,null)||SerpentLance.summoned(a)||SerpentLance.summoned(t)
+            ||!NativeOwnership.confirmedUnowned(t)||!NativeOwnership.singleOwnerLane(a,t,null)||SerpentLance.summoned(a)||(!(t instanceof net.minecraft.world.entity.Mob)||SerpentLance.summoned((net.minecraft.world.entity.Mob)t))
             ||a.isBaby()||t.isBaby()||a.isNoAi()||((Mob)t).isNoAi()||a.isSleeping()||a.isPassenger()||a.isVehicle()||a.isUsingItem()
             ||a.isShiftKeyDown()||a.isInWaterOrBubble()||t.isInvulnerable()||!t.isPickable()||!t.onGround()||!a.hasLineOfSight(t)
             ||a.distanceToSqr(t)>r.range*r.range||w.getNearestPlayer(a,48)!=null||w.getNearestPlayer(t,48)!=null

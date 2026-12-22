@@ -79,7 +79,7 @@ public enum ScopedTimeAccelerate implements AciApi.Adapter {
         var spell=(Magic)i.getSkill();
         return c!=null&&c.castTicks==0&&c.magiculeCost==MP&&c.cooldown==CD&&c.durationTicks==LIFE
             &&c.movementSpeedBonus==BONUS&&c.attackSpeedBonus==BONUS&&c.spellCooldownRateBonus==.5D
-            &&spell.getCastingTime(i,a)==0&&spell.getMagiculeCost(a,i,0)==MP&&spell.getAuraCost(a,i,0)==0;
+            &&spell.getCastingTime(i,a)==1&&spell.getMagiculeCost(a,i,0)==MP&&spell.getAuraCost(a,i,0)==0;
     }
     private static boolean live(Mob a,Mob t,ManasSkillInstance i){
         if(a==null||t==null||adapter(i)!=INPUT||a.getClass()!=GoblinEntity.class||t.getClass()!=Zombie.class
@@ -125,7 +125,7 @@ public enum ScopedTimeAccelerate implements AciApi.Adapter {
     public AciApi.Role role(){return AciApi.Role.CONTROL;}
     public double priority(){return 62;}
     public int mode(){return 0;}
-    public int castTicks(Mob a,ManasSkillInstance i){return 0;}
+    public int castTicks(Mob a,ManasSkillInstance i){return 1;}
     public double range(Mob a,ManasSkillInstance i){return 12;}
     public LivingEntity select(Mob a,ManasSkillInstance i){return a.getTarget();}
     public boolean eligible(Mob a,LivingEntity t,ManasSkillInstance i){return a.getTarget()==t&&candidate(a,i);}
@@ -152,7 +152,7 @@ public enum ScopedTimeAccelerate implements AciApi.Adapter {
     }
     public static boolean debit(LivingEntity a,ManasSkillInstance i,int mode,BooleanSupplier stock){
         var f=at(a);if(f==null)return stock.getAsBoolean();
-        if(f.attempted||f.i!=i||mode!=0||!current(f)||!vacant(f.actor)||!funds(f.actor)||i.onCoolDown(mode)||!i.canActivateSkill(a,mode))return true;
+        if(f.attempted||f.skill!=i||mode!=0||!current(f)||!vacant(f.actor)||!funds(f.actor)||i.onCoolDown(mode)||!i.canActivateSkill(a,mode))return true;
         var x=TensuraStorages.getExistenceFrom(a);double m=x.getMagicule(),p=x.getAura();
         f.attempted=true;NEXT.put(f.actor,f.world.getGameTime()+20L*CD);
         f.paid=!stock.getAsBoolean()&&x==TensuraStorages.getExistenceFrom(a)&&Math.abs(m-x.getMagicule()-MP)<1e-6&&p==x.getAura();
@@ -160,7 +160,7 @@ public enum ScopedTimeAccelerate implements AciApi.Adapter {
     }
     public static void begin(LivingEntity a,ManasSkillInstance i,int mode,Runnable stock){
         var f=at(a);if(f==null){stock.run();return;}
-        if(!f.paid||f.entered||f.i!=i||mode!=0||!current(f)||!vacant(f.actor))throw new Declined();
+        if(!f.paid||f.entered||f.skill!=i||mode!=0||!current(f)||!vacant(f.actor))throw new Declined();
         f.entered=true;stock.run();
     }
     public static Object admit(Map<?,?> map,Object key,Object value,LivingEntity owner,Supplier<Object> stock){

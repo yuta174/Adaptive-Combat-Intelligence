@@ -61,8 +61,15 @@ public enum ScopedBattlewill implements AciApi.Adapter {
         return attr==null?0:3+attr.getValue();
     }
     private double aura(Mob a){return this==LION?Math.min(.1*EnergyHelper.getMaxAura(a),2000):150;}
+    static boolean groundPressBody(Mob a,Mob t,ManasSkillInstance i){
+        if(a.getClass()==GoblinEntity.class)return true;
+        // Keep both stock teaching and the amphibian's native flight controller out.
+        return Settings.scopedFieldArts&&Settings.nativeSpellcraftPriority&&VerifiedLanes.fieldInput(a,t,i)&&a.onGround()&&!a.isInLiquid()&&!a.isNoGravity()
+            &&!(a instanceof io.github.manasmods.tensura.entity.monster.LizardmanEntity l&&l.isFlying())
+            &&!a.getPersistentData().contains("trnightmare_taught_spells");
+    }
     private static boolean live(ScopedBattlewill lane,Mob a,Mob t,ManasSkillInstance i){
-        if(lane==null||adapter(i)!=lane||!pinned(lane)||a.getClass()!=GoblinEntity.class||t.getClass()!=Zombie.class
+        if(lane==null||adapter(i)!=lane||!pinned(lane)||!groundPressBody(a,t,i)||t.getClass()!=Zombie.class
             ||!(a.level() instanceof ServerLevel w)||!w.getServer().isSameThread()||t.level()!=w
             ||w.getEntity(a.getUUID())!=a||w.getEntity(t.getUUID())!=t||a.getTarget()!=t||t.getTarget()!=a
             ||a.isBaby()||t.isBaby()||t.isNoAi()||!a.isAlive()||!t.isAlive()||t.isInvulnerable()||!t.isPickable()

@@ -35,12 +35,15 @@ record NativeSlot(int preset, int index, AbilitySlot original, boolean temporary
         if (!original.isEmpty() || !(instance.getSkill() instanceof TensuraSkill nativeSkill)
                 || !nativeSkill.canBeSlotted(instance, actor, mode)) return false;
         var input = new AbilitySlot(instance.getSkill(), mode);
-        slots.set(index, input);
+        var masking=ScopedActionSlotMask.begin(instance,original,input);
         try {
+            slots.set(index,input);
             return action.getAsBoolean();
         } finally {
-            if (index < slots.size() && slots.get(index) == input
-                    && input.getSkill() == instance.getSkill() && input.getMode() == mode) slots.set(index, original);
+            try {
+                if ((masking==null||masking.owns())&&index < slots.size() && slots.get(index) == input
+                        && input.getSkill() == instance.getSkill() && input.getMode() == mode) slots.set(index, original);
+            } finally{if(masking!=null)masking.close();}
         }
     }
 }

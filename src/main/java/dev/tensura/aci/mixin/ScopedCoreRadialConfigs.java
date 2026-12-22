@@ -23,5 +23,7 @@ public final class ScopedCoreRadialConfigs {
     public interface Flare {@Accessor("CONFIG") static SpiritualMagicConfig.SolarFlare aci$config(){throw new AssertionError();}}
     @Pseudo @Mixin(targets=ScopedCoreRadial.PREFIX+"aspectual.illusion.ConfusionMagic",remap=false)
     public interface Confuse {@Accessor("CONFIG") static AspectualMagicConfig.Confusion aci$config(){throw new AssertionError();}}
+    @Pseudo @Mixin(targets=ScopedCoreRadial.PREFIX+"spiritual.darkness.DarknessMagic",remap=false)
+    public interface Dark {@Accessor("CONFIG") static SpiritualMagicConfig.Darkness aci$config(){throw new AssertionError();}}
     private ScopedCoreRadialConfigs(){}
 }

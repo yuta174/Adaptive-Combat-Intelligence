@@ -190,7 +190,7 @@ public final class NightmaresQueuedFields {
             ||a.distanceToSqr(t)>576||Math.abs(a.getY()-t.getY())>1.5||!a.hasLineOfSight(t)
             ||!Combat.eligibleBaseDelayedAttack(a,t)||!Combat.ordinaryMovementMob(a)||StockCastOwnership.blocksAci(a)
             ||!NativeOwnership.confirmedUnowned(a)||!NativeOwnership.confirmedUnowned(t)||!NativeOwnership.singleOwnerLane(a,t,null)
-            ||SerpentLance.summoned(a)||SerpentLance.summoned(t)||NativeOrigins.changing(a)||DragonForceModes.carrying(a)
+            ||SerpentLance.summoned(a)||SerpentLance.summoned((Mob)t)||NativeOrigins.changing(a)||DragonForceModes.carrying(a)
             ||f==Family.ACID&&(i.isMastered(a)||RaceUtils.isSpiritual(t)||!(i.getSkill() instanceof AcidHook))
             ||w.getNearestPlayer(a,32)!=null||w.getNearestPlayer(t,32)!=null||!SteelMagic.enemy(a,t)
             ||i.isTemporarySkill()||i.isSubInstance()||i.shouldRemove()||i.isToggled()||!i.canInteractSkill(a)

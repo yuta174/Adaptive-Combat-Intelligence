@@ -19,6 +19,8 @@ public enum ScopedCommandment implements AciApi.Adapter {
     INPUT,SILENCE;
     public static final String PKG="com.github.hvnbael.trnightmare.ability.skill.unique.commandment.";
     public static final String FAITH=PKG+"CommandmentFaithSkill", PURITY=PKG+"CommandmentPuritySkill";
+    public static final String LOVE=PKG+"CommandmentLoveSkill";
+    public interface EmbraceWindow {double aci$reduction();long aci$until();}
     public static final String RETICENCE=PKG+"CommandmentReticenceSkill";
     public interface NativeShape {}
     public interface NativeSilenceField{
@@ -31,7 +33,7 @@ public enum ScopedCommandment implements AciApi.Adapter {
     private static final class Install {static final boolean PIN=OfflinePackProjectileProfile.matchesManifest("/aci/profiles/grimoire-250.sha256",11);}
     private enum Lane {
         FAITH("faith",ScopedCommandment.FAITH), PURITY("purity",ScopedCommandment.PURITY),
-        RETICENCE("reticence",ScopedCommandment.RETICENCE);
+        RETICENCE("reticence",ScopedCommandment.RETICENCE), LOVE("love",ScopedCommandment.LOVE);
         final ResourceLocation id;final String cls;
         Lane(String path,String name){id=ResourceLocation.fromNamespaceAndPath("trnightmare",path);cls=name;}
     }
@@ -51,6 +53,7 @@ public enum ScopedCommandment implements AciApi.Adapter {
     private static final class Cast{
         final Mob a,t;final ManasSkillInstance i; final Lane lane;final ServerLevel w;final int slot;final long started;
         boolean releaseStarted,payTried,paid,effect,done,revoked;
+        boolean scanned; Object embrace;
         Long nativeExpiry;
         Object nativeField;
         Cast(Mob a,Mob t,ManasSkillInstance i,Lane lane,int k){
@@ -62,18 +65,23 @@ public enum ScopedCommandment implements AciApi.Adapter {
         }
     }
     private static boolean enabled(){
-        return Settings.enabled&&Settings.verifiedDefaults&&Settings.nightmaresMagic&&(Settings.scopedCommandment||Settings.scopedReticence)&&Install.PIN
+        return Settings.enabled&&Settings.verifiedDefaults&&Settings.nightmaresMagic&&(Settings.scopedCommandment||Settings.scopedReticence||Settings.scopedEmbrace)&&Install.PIN
             &&!Settings.legacyNativeAdapters&&VerifiedLanes.pinnedCore()&&StockCastOwnership.pinnedPair();
     }
     private static Lane shape(ManasSkillInstance i){
         if(!enabled()||i==null||i.getModes()!=1||!(i.getSkill() instanceof NativeShape))return null;
         for(var r:Lane.values())if(r.id.equals(i.getSkillId())&&r.cls.equals(i.getSkill().getClass().getName())
-            &&(r==Lane.RETICENCE?Settings.scopedReticence:Settings.scopedCommandment))return r;
+            &&(r==Lane.LOVE?Settings.scopedEmbrace:r==Lane.RETICENCE?Settings.scopedReticence:Settings.scopedCommandment))return r;
         return null;
     }
     private static boolean config(Mob a,ManasSkillInstance i,Lane r){
         if(!(i.getSkill() instanceof TensuraSkill nativeSkill)||nativeSkill.getMagiculeCost(a,i,0)!=cost(r)||nativeSkill.getAuraCost(a,i,0)!=0)return false;
         try{
+            if(r==Lane.LOVE){
+                var c=com.github.hvnbael.trnightmare.config.ability.skill.LoveConfig.get();
+                return c!=null&&c.tenCommandmentOnly&&c.embraceCost==COST&&c.embraceCooldown==CD&&
+                    c.embraceSeconds==15&&c.embraceRadius==16D&&c.embraceMaxReduction==.3D&&c.embraceReductionPerTarget==.05D;
+            }
             if(r==Lane.FAITH){
                 var c=FaithConfig.get();
                 return c!=null&&c.tenCommandmentOnly&&c.unwaveringCost==COST&&c.unwaveringSeconds==15
@@ -99,7 +107,9 @@ public enum ScopedCommandment implements AciApi.Adapter {
             ||w.getNearestPlayer(a,48)!=null||w.getNearestPlayer(t,48)!=null||!ScopedCommandmentCommon.aci$ten(a)
             ||i.isTemporarySkill()||i.shouldRemove()||i.isToggled()||i.getMastery()<0||!Double.isFinite(i.getMastery())||!i.canInteractSkill(a)
             ||!config(a,i,r))return false;
-        if(r==Lane.RETICENCE&&(foe.getClass()!=net.minecraft.world.entity.monster.Zombie.class
+        if(r==Lane.LOVE&&(!ScopedNightmareSlotReactions.ordinary(a,foe)||SpellcraftPriority.blocks(a)||
+            i.getParentSkill()!=null||a.hasInfiniteMaterials()||a.isInvulnerable()||i.getOwningStorage()!=SkillAPI.getSkillsFrom(a)))return false;
+        if((r==Lane.RETICENCE||r==Lane.LOVE)&&(foe.getClass()!=net.minecraft.world.entity.monster.Zombie.class
             ||!a.isAlive()||!foe.isAlive()||foe.isBaby()||foe.isNoAi()||foe.isPassenger()||foe.isVehicle()||foe.isInvulnerable()
             ||a.isAlliedTo(t)||StockCastOwnership.blocksAci(foe)||NativeOrigins.changing(a)||NativeOrigins.changing(foe)
             ||i.isSubInstance()||i.isMastered(a)||i.getMastery()+8D>=i.getMaxMastery()
@@ -127,7 +137,35 @@ public enum ScopedCommandment implements AciApi.Adapter {
         }
         return false;
     }
+    // One unbuffed original enemy. The native skill still creates its self-protection,
+    // without clearing effects from third parties or consuming a different mob's buff.
+    private static boolean embraceReady(Mob a){
+        if(!(a.getTarget() instanceof Mob t)||!(a.level() instanceof ServerLevel w)||
+            !(a.getHealth()>0&&a.getHealth()<=a.getMaxHealth()*.5F)||!t.getActiveEffects().isEmpty()||
+            ScopedCommandmentLoveState.aci$windows().containsKey(a.getUUID()))return false;
+        return w.getEntitiesOfClass(LivingEntity.class,a.getBoundingBox().inflate(17D),
+            e->e!=a&&e!=t&&e.isAlive()).isEmpty();
+    }
+    public static List<LivingEntity> embraceRoster(LivingEntity a,ServerLevel w,Supplier<List<LivingEntity>> stock){
+        var x=ACTIVE.get();if(x==null||x.a!=a||x.lane!=Lane.LOVE)return stock.get();
+        if(x.scanned||!x.paid||x.w!=w||!x.input()||!embraceReady(x.a))throw new Declined();
+        x.scanned=true;
+        var list=stock.get();
+        if(list.size()!=1||list.getFirst()!=x.t||!x.input()||!embraceReady(x.a))throw new Declined();
+        return list;
+    }
+    public static Object embraceWrite(LivingEntity a,Map<?,?> map,Object key,Object record,Supplier<Object> stock){
+        var x=ACTIVE.get();if(x==null||x.a!=a||x.lane!=Lane.LOVE)return stock.get();
+        if(!x.scanned||!x.paid||x.effect||!x.input()||!embraceReady(x.a)||
+            map!=ScopedCommandmentLoveState.aci$windows()||!a.getUUID().equals(key)||
+            !(record instanceof EmbraceWindow b)||b.aci$until()!=x.started+300||b.aci$reduction()!=.05D)throw new Declined();
+        var previous=stock.get();
+        if(previous!=null||map.get(key)!=record)throw new Declined();
+        x.embrace=record;x.effect=true;
+        return previous;
+    }
     private static boolean condition(Mob a,Lane r){
+        if(r==Lane.LOVE)return embraceReady(a);
         if(r==Lane.RETICENCE){
             if(!(a.getTarget() instanceof Mob t)||FIELDS.size()>=8||!castOpportunity(t))return false;
             var nativeFields=dev.tensura.aci.mixin.ScopedReticenceDomainState.aci$fields();
@@ -168,6 +206,7 @@ public enum ScopedCommandment implements AciApi.Adapter {
         ACTIVE.set(x);
         try{
             x.done=nativePress.getAsBoolean()&&x.paid&&x.effect&&!x.revoked&&i.getCoolDown(0)==cooldown(r)
+                &&(r!=Lane.LOVE||x.embrace!=null&&ScopedCommandmentLoveState.aci$windows().get(a.getUUID())==x.embrace&&x.input())
                 &&(r!=Lane.RETICENCE||x.nativeField!=null&&fieldPresent(x)&&x.input());
             return x.done;
         }

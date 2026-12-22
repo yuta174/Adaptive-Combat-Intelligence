@@ -1,0 +1,3 @@
+### 0.1.194: natural Folgen Steel Strength scope
+
+`experimentalFolgenSteelStrength` defaults to false. This observer is pinned to the historical exact 68-mod NeoForge 21.1.250 pack and checks the loaded Folgen exact entity and original reciprocal unowned vanilla foe. It activates mode 0 only via the learned, permanent, unmastered Steel Strength instance's native slot press and releases local hold bookkeeping without changing native cooldown or mastery. It touches neither existing Steel Strength slots/toggles nor active Strengthen effects and needs no ally or team. See the bundle validation and execution inventory for scope and tested exclusions.

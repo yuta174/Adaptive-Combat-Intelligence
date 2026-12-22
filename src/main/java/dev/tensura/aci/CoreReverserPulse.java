@@ -1,4 +1,5 @@
 package dev.tensura.aci;
+import io.github.manasmods.tensura.effect.template.TensuraMobEffectInstance;
 
 import io.github.manasmods.manascore.skill.api.ManasSkillInstance;
 import io.github.manasmods.manascore.skill.api.SkillAPI;
@@ -69,7 +70,7 @@ public final class CoreReverserPulse {
         var effect=a.getEffect(type);
         return effect!=null&&!type.is(TensuraTags.MobEffects.SKILL_DEBUFF)&&effect.getDuration()>=30&&effect.getDuration()<=1200
             &&effect.getAmplifier()>=0&&effect.getAmplifier()<=2
-            &&(effect.tensura$getSource()==null||Objects.equals(effect.tensura$getSource(),t.getUUID()))?effect:null;
+            &&(((TensuraMobEffectInstance)(Object)effect).tensura$getSource()==null||Objects.equals(((TensuraMobEffectInstance)(Object)effect).tensura$getSource(),t.getUUID()))?effect:null;
     }
     static boolean start(Mob a,LivingEntity target,SkillStorage b){
         if(!Settings.coreReverserPulse||a.getClass()!=GoblinEntity.class||b==null||!(target instanceof Mob t)
@@ -118,8 +119,8 @@ public final class CoreReverserPulse {
         if(!f.listed||f.adding||f.accepted||!f.live()||a.hasEffect(MobEffects.REGENERATION)||!converted.is(MobEffects.REGENERATION)
             ||converted.getAmplifier()!=f.amp||converted.getDuration()!=f.duration||converted.isAmbient()!=f.input.isAmbient()
             ||converted.isVisible()!=f.input.isVisible()||converted.showIcon()!=f.input.showIcon()
-            ||!Objects.equals(converted.tensura$getSource(),f.input.tensura$getSource())
-            ||!Objects.equals(converted.tensura$getSourceAbility(),f.input.tensura$getSourceAbility()))return false;
+            ||!Objects.equals(((TensuraMobEffectInstance)(Object)converted).tensura$getSource(),((TensuraMobEffectInstance)(Object)f.input).tensura$getSource())
+            ||!Objects.equals(((TensuraMobEffectInstance)(Object)converted).tensura$getSourceAbility(),((TensuraMobEffectInstance)(Object)f.input).tensura$getSourceAbility()))return false;
         var ep=TensuraStorages.getExistenceFrom(a);if(ep==null)return false;
         double mp=ep.getMagicule(),ap=ep.getAura();f.adding=true;f.staged=converted;
         try{

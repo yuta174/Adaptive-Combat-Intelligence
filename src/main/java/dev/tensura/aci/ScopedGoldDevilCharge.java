@@ -41,13 +41,16 @@ public final class ScopedGoldDevilCharge {
     }
     public static boolean charged(ManasSkillInstance i){
         if(i==null||i.getSkillId()==null||!"trnightmare".equals(i.getSkillId().getNamespace()))return false;
-        var path=i.getSkillId().getPath();return path.equals(ScopedGoldDevil.HOARD)||path.equals(ScopedGoldDevil.MIDAS)||ScopedGravitySingularity.chargeId(i);
+        var path=i.getSkillId().getPath();return path.equals(ScopedGoldDevil.HOARD)||path.equals(ScopedGoldDevil.MIDAS)||ScopedDevilZeroth.chargeId(i)||ScopedGravitySingularity.chargeId(i)||ScopedSlayerHazards.route(i)||ScopedArcaneBeams.charge(i)||ScopedSkyCyclones.god(i)||boundedOneTick(i);
     }
-    private static int windup(ManasSkillInstance i){return ScopedGravitySingularity.chargeId(i)?20:i.getSkillId().getPath().equals(ScopedGoldDevil.HOARD)?16:30;}
-    private static long bit(ManasSkillInstance i){return ScopedGravitySingularity.chargeId(i)?GRAVITY_BIT:BIT;}
-    private static double circleMP(ManasSkillInstance i){return ScopedGravitySingularity.chargeId(i)?20000D:i.getSkillId().getPath().equals(ScopedGoldDevil.HOARD)?16000D:80000D;}
+    private static boolean boundedOneTick(ManasSkillInstance i){
+        return SlayerCoatings.hazard(i)||SlayerRushes.hazard(i)||SlayerSlams.nativeFission(i)||i!=null&&ScopedGravityGodOrbit.adapter(i)!=null;
+    }
+    private static int windup(ManasSkillInstance i){return ScopedDevilZeroth.chargeId(i)?ScopedDevilZeroth.chargeTicks(i):ScopedSkyCyclones.god(i)?ScopedSkyCyclones.windup():ScopedArcaneBeams.charge(i)?ScopedArcaneBeams.castTime(i):boundedOneTick(i)?1:ScopedSlayerHazards.route(i)?ScopedSlayerHazards.chargeTicks(i):ScopedGravitySingularity.chargeId(i)?ScopedGravitySingularity.windup(i):i.getSkillId().getPath().equals(ScopedGoldDevil.HOARD)?16:30;}
+    private static long bit(ManasSkillInstance i){return ScopedDevilZeroth.chargeId(i)?ScopedDevilZeroth.chargeBit(i):ScopedSkyCyclones.god(i)?ScopedSkyCyclones.bit(i):SlayerCoatings.hazard(i)?SlayerCoatings.chargeBit(i):SlayerRushes.hazard(i)?SlayerRushes.hazardBit(i):ScopedArcaneBeams.charge(i)?ScopedArcaneBeams.bit(i):boundedOneTick(i)&&i.getSkill() instanceof ArcaneSlayerSpellMagic m?SlayerForms.chargeBit(m.spell()):ScopedSlayerHazards.route(i)?ScopedSlayerHazards.chargeBit(i):ScopedGravitySingularity.chargeId(i)?ScopedGravitySingularity.chargeBit(i):BIT;}
+    private static double circleMP(ManasSkillInstance i){return ScopedDevilZeroth.chargeId(i)?ScopedDevilZeroth.fee(i):ScopedSkyCyclones.god(i)?ScopedSkyCyclones.fee():SlayerCoatings.hazard(i)?SlayerCoatings.fee(i):SlayerRushes.hazard(i)?SlayerRushes.hazardFee(i):ScopedArcaneBeams.charge(i)?ScopedArcaneBeams.fee(i):boundedOneTick(i)?SlayerSlams.nativeFission(i)?1300D:18000D:ScopedSlayerHazards.route(i)?ScopedSlayerHazards.fee(i):ScopedGravitySingularity.chargeId(i)?ScopedGravitySingularity.fee(i):i.getSkillId().getPath().equals(ScopedGoldDevil.HOARD)?16000D:80000D;}
     private static boolean sourceClean(Mob a,LivingEntity t,ManasSkillInstance i){
-        return ScopedGravitySingularity.chargeId(i)?ScopedGravitySingularity.chargeAuthority(a,t,i):ScopedGoldDevil.clean(a,t,i);
+        return ScopedDevilZeroth.chargeId(i)?ScopedDevilZeroth.chargeAuthority(a,t,i):ScopedSkyCyclones.god(i)?ScopedSkyCyclones.chargeAuthority(a,t,i):SlayerCoatings.hazard(i)?SlayerCoatings.hazardAuthority(a,t,i):SlayerRushes.hazard(i)?SlayerRushes.hazardAuthority(a,t,i):ScopedArcaneBeams.charge(i)?ScopedArcaneBeams.chargeAuthority(a,t,i):boundedOneTick(i)?SlayerSlams.nativeFission(i)?SlayerSlams.fissionAuthority(a,t,i):ScopedGravityGodOrbit.chargeAuthority(a,t,i):ScopedSlayerHazards.route(i)?ScopedSlayerHazards.chargeAuthority(a,t,i):ScopedGravitySingularity.chargeId(i)?ScopedGravitySingularity.chargeAuthority(a,t,i):ScopedGoldDevil.clean(a,t,i);
     }
     public static boolean quietReady(Mob a){
         try{return CHARGES.get(a)==null&&!ScopedGoldDevilChargeAccess.aci$arcaneCharges().containsKey(a.getUUID());}
@@ -59,7 +62,13 @@ public final class ScopedGoldDevilCharge {
         return raw==null&&q==null&&(!charged(i)||i.getOrCreateTag().getInt(CIRCLE_TAG)==0)
             ||charged(i)&&q!=null&&q.i==i&&owns(q)&&ownCircle(q);
     }
+    private static boolean visualOnly(ManasSkillInstance i){
+        return ScopedDevilZeroth.chargeId(i)&&ScopedDevilZeroth.chargeBit(i)==0||ScopedGravitySingularity.zeroChargeVisual(i)
+            ||ScopedSlayerStrikeMarks.visualOnly(i);
+    }
     private static boolean owns(Charge q){
+        if(visualOnly(q.i))return !q.foreign&&q.value==null
+            &&!ScopedGoldDevilChargeAccess.aci$arcaneCharges().containsKey(q.a.getUUID());
         return !q.foreign&&q.value!=null&&q.value.length==2&&q.value[0]==bit(q.i)&&q.value[1]==q.time
             &&ScopedGoldDevilChargeAccess.aci$arcaneCharges().get(q.a.getUUID())==q.value;
     }
@@ -71,7 +80,7 @@ public final class ScopedGoldDevilCharge {
     public static boolean hold(Mob a,LivingEntity original,ManasSkillInstance i,int slot,int tick,BooleanSupplier stock){
         if(HOLD.get()!=null||!charged(i)||!(original instanceof Mob t)||!(a.level() instanceof ServerLevel w)
             ||!w.getServer().isSameThread()||tick<0||tick>=windup(i)||!sourceClean(a,t,i)
-            ||!(i.getSkill() instanceof ArcaneSlayerSpellMagic m)||SlayerForms.chargeBit(m.spell())!=bit(i))return false;
+            ||!(i.getSkill() instanceof ArcaneSlayerSpellMagic m)||(ScopedDevilZeroth.chargeId(i)?!ScopedDevilZeroth.nativeChargeMatches(i):SlayerForms.chargeBit(m.spell())!=bit(i)))return false;
         var q=CHARGES.get(a);
         if(q==null){
             if(tick!=0||CHARGES.size()>=64||i.getOrCreateTag().getInt(CIRCLE_TAG)!=0
@@ -81,7 +90,7 @@ public final class ScopedGoldDevilCharge {
         if(!valid(q))return false;
         q.observed=false;q.circleCalled=false;HOLD.set(q);
         try{
-            if(!stock.getAsBoolean()||!q.observed||!q.circleCalled||!owns(q)||!ownCircle(q)||!valid(q)||CHARGES.get(a)!=q)return false;
+            if(!stock.getAsBoolean()||!q.observed&&!visualOnly(i)||!q.circleCalled||!owns(q)||!ownCircle(q)||!valid(q)||CHARGES.get(a)!=q)return false;
             q.prior=tick;return true;
         }catch(Declined ignored){return false;}
         finally{HOLD.remove();}
@@ -174,7 +183,7 @@ public final class ScopedGoldDevilCharge {
             foreign(a,q);stock.run();return;
         }
         var map=ScopedGoldDevilChargeAccess.aci$arcaneCharges();
-        if(q.observed||bit!=bit(q.i)||!valid(q)||q.value==null&&map.containsKey(a.getUUID())||q.value!=null&&!owns(q))return;
+        if(q.observed||bit==0||bit!=bit(q.i)||!valid(q)||q.value==null&&map.containsKey(a.getUUID())||q.value!=null&&!owns(q))return;
         stock.run();
         var raw=map.get(a.getUUID());long time=q.w.getGameTime();
         if(raw instanceof long[] x&&x.length==2&&x[0]==bit(q.i)&&x[1]==time&&(q.value==null||q.value==x)){
@@ -201,7 +210,7 @@ public final class ScopedGoldDevilCharge {
     public static void finish(Mob a,ManasSkillInstance i){
         var q=CHARGES.get(a);if(q==null||q.i!=i)return;
         CHARGES.remove(a,q);retireCircle(q);
-        if(owns(q))ScopedGoldDevilChargeAccess.aci$arcaneCharges().remove(a.getUUID(),q.value);
+        if(q.value!=null&&owns(q))ScopedGoldDevilChargeAccess.aci$arcaneCharges().remove(a.getUUID(),q.value);
     }
     static void target(Entity e,Entity next,boolean unload){
         for(var q:new ArrayList<>(CHARGES.values()))if(e.level()==q.w

@@ -33,6 +33,10 @@ abstract class ScopedGoldDevilFormsMixin {
     private static void aci$midasNativeEncase(SlayerArts.Striker k,LivingEntity t,int ticks,Operation<Void> stock){
         SlayerBursts.goldEncase(k,t,ticks,()->stock.call(k,t,ticks));
     }
+    @WrapOperation(method="rush",at=@At(value="FIELD",opcode=org.objectweb.asm.Opcodes.PUTFIELD,target=T+"fallDistance:F"),require=1)
+    private static void aci$scopedSchoolRushFallReset(LivingEntity a,float distance,Operation<Void> stock){
+        if(SlayerRushes.hazardFallWrite(a))stock.call(a,distance);
+    }
     @WrapOperation(method="rush",at=@At(value="INVOKE",target="Lcom/github/hvnbael/trnightmare/ability/magic/DragonSlayerKit;noFall("+T+"I)V"),require=1)
     private static void aci$rushGrace(LivingEntity a,int ticks,Operation<Void> stock,
         ServerLevel w,SlayerArts.Striker k,com.github.hvnbael.trnightmare.config.ability.magic.NightmareSlayerArtsMagicConfig.RushArt c){

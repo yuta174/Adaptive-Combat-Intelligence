@@ -1,7 +1,7 @@
 plugins { id 'base' }
 
 group = 'dev.tensura'
-version = '0.1.253-scoped-school-shots-lab'
+version = '0.1.282-integrated-lab'
 
 // The NeoForge installer supplies the exact patched, named production classes.
 def runtime = providers.gradleProperty('neoForgeServer')
@@ -45,7 +45,7 @@ tasks.register('compileAci', Exec) {
         delete classes
         classes.get().asFile.mkdirs()
         commandLine new File(System.getProperty('java.home'), 'bin/java'), '-m', 'jdk.compiler/com.sun.tools.javac.Main',
-            '-proc:none', '-source', '21', '-target', '21', '-classpath', classpath.asPath, '-d', classes.get().asFile
+            '-proc:none', '-Xmaxerrs', '1000', '-source', '21', '-target', '21', '-classpath', classpath.asPath, '-d', classes.get().asFile
         args javaPaths.files.sort()
     }
 }

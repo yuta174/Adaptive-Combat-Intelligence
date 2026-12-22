@@ -224,7 +224,7 @@ public enum DemonChannels implements AciApi.Adapter {
             ||occupied(a,null)||!aimSpace(a,foe,f))return false;
         GokPrep prep=f==Lane.GOK?GOK_PREP.get(a):null;
         if(f==Lane.GOK){
-            var storage=TensuraStorages.getAbilityFrom(a);
+            var storage=SkillAPI.getSkillsFrom(a);
             if(prep==null||prep.revoked||prep.original.get()!=foe||prep.skill!=i||prep.key!=key
                 ||prep.held==null||prep.held.getDuration()!=f.cast||storage==null||!storage.getHeldSkills().contains(prep.held)
                 ||a.level().getGameTime()-prep.born>f.cast+4||!ScopedFlameBurn.vacant(t))return false;
@@ -404,14 +404,15 @@ public enum DemonChannels implements AciApi.Adapter {
     }
     static boolean gokPress(Mob a,LivingEntity target,ManasSkillInstance i,int key,BooleanSupplier original){
         var slots=TensuraStorages.getAbilityFrom(a);
+        var book=SkillAPI.getSkillsFrom(a);
         if(!(target instanceof Mob t)||!isGok(i)||!candidate(a,i)||GOK_PREP.containsKey(a)
-            ||slots==null||!slots.getHeldSkills().isEmpty()||!slots.isAbilityInActivePreset(key,i.getSkill(),0)
+            ||slots==null||book==null||!book.getHeldSkills().isEmpty()||!slots.isAbilityInActivePreset(key,i.getSkill(),0)
             ||!aim(a,t,i))return false;
         var p=new GokPrep(a,t,i,key);GOK_PREP.put(a,p);
         boolean ok=false;
         try{
             if(!original.getAsBoolean()||p.revoked||!live(a,t,i,Lane.GOK))return false;
-            for(var h:slots.getHeldSkills())if(h.getKeyNumber()==key&&h.getMode()==0&&h.getSkill()==i.getSkill()){
+            for(var h:book.getHeldSkills())if(h.getKeyNumber()==key&&h.getMode()==0&&h.getSkill()==i.getSkill()){
                 if(p.held!=null)return false;
                 p.held=h;
             }

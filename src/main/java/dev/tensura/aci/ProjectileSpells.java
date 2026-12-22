@@ -57,6 +57,7 @@ public final class ProjectileSpells {
     }
     private static final Map<String,Spec> SPECS=Map.ofEntries(
         Map.entry(ReflectorEchoRoutes.IMPL,new Spec(J+"ReflectorEchoProjectile",8,76)),
+        Map.entry(ScopedCutShots.FUSION,new Spec(J+"FusionistProjectile",12,64)),
         Map.entry(ScopedCutShots.SLASH,new Spec(J+"AuraSlashProjectile",12,63)),
         Map.entry(ScopedCutShots.CUT,new Spec(J+"SpaceCutProjectile",12,64)),
         Map.entry(ScopedCutShots.CANNON,new Spec(J+"AuraSlashProjectile",8,67)),
@@ -244,7 +245,7 @@ public final class ProjectileSpells {
                 && (!VerifiedLanes.isWindProjectile(skill)
                     || target instanceof Mob mob && Combat.ordinaryMovementMob(mob))
                 && (!commonBlade(skill) || (bladeResource(caster)&&NativeOwnership.singleOwnerLane(caster,target,Combat.owner(caster)))),
-            target -> null, commonBlade(instance)||ScopedCutShots.slash(instance),ScopedCutShots.cannon(instance)?41:-1));
+            target -> null, commonBlade(instance)||ScopedCutShots.slash(instance)||ScopedCutShots.fusion(instance),ScopedCutShots.cannon(instance)?41:-1));
     }
     static boolean press(Mob actor,LivingEntity target,ManasSkillInstance skill,int key,int mode,BooleanSupplier original){
         if(ACTIVE.get()!=null||mode!=0||!enabledBlade(actor,skill)||!bladeResource(actor))return false;
@@ -525,7 +526,7 @@ public final class ProjectileSpells {
     public static boolean cutShot(Entity p){
         if(!marked(p))return false;
         var tag=p.getPersistentData();String path=tag.getString(PATH);
-        return tag.getString(NS).equals("tensura")&&(path.equals("aura_slash")||path.equals("dimension_cutter")||path.equals("ogre_sword_cannon")||path.equals("fire_ball")||path.equals("burden")||path.equals("float")||path.equals("reflector"));
+        return tag.getString(NS).equals("tensura")&&(path.equals("aura_slash")||path.equals("dimension_cutter")||path.equals("ogre_sword_cannon")||path.equals("fire_ball")||path.equals("burden")||path.equals("float")||path.equals("reflector")||path.equals("fusionist"));
     }
     public static boolean echoShot(Entity p){
         if(!marked(p))return false;

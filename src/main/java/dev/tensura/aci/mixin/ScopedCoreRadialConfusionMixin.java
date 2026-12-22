@@ -16,8 +16,8 @@ import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.injection.At;
 
-@Pseudo @Mixin(targets=ScopedCoreRadial.PREFIX+"aspectual.illusion.ConfusionMagic",remap=false)
-public abstract class ScopedCoreRadialConfusionMixin {
+@Pseudo @Mixin(targets={ScopedCoreRadial.PREFIX+"aspectual.illusion.ConfusionMagic",ScopedCoreRadial.PREFIX+"spiritual.darkness.DarknessMagic"},remap=false)
+public abstract class ScopedCoreRadialConfusionMixin implements ScopedCoreRadial.DarkEffect {
     @WrapOperation(method="onRelease",at=@At(value="INVOKE",target="Lnet/minecraft/world/entity/LivingEntity;addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z"))
     private boolean aci$confuse(LivingEntity t,MobEffectInstance e,Entity source,Operation<Boolean> stock,
                                 ManasSkillInstance known,LivingEntity a,int key,int mode,int held){

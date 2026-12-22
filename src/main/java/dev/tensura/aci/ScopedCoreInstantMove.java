@@ -6,7 +6,6 @@ import io.github.manasmods.manascore.skill.api.SkillAPI;
 import io.github.manasmods.tensura.ability.TensuraSkill;
 import io.github.manasmods.tensura.config.ability.BattlewillConfig;
 import io.github.manasmods.tensura.data.TensuraBlockTags;
-import io.github.manasmods.tensura.entity.monster.GoblinEntity;
 import io.github.manasmods.tensura.storage.TensuraStorages;
 import io.github.manasmods.tensura.util.EnergyHelper;
 import io.github.manasmods.tensura.util.ObjectSelectionHelper;
@@ -67,7 +66,7 @@ public enum ScopedCoreInstantMove implements AciApi.Adapter {
             &&skill.getAuraCost(a,i,0)==COST&&skill.getMagiculeCost(a,i,0)==0D;
     }
     private static boolean live(Mob a,Mob t,ManasSkillInstance i){
-        if(!matches(i)||a.getClass()!=GoblinEntity.class||t.getClass()!=Zombie.class
+        if(!matches(i)||!ScopedBattlewill.groundPressBody(a,t,i)||t.getClass()!=Zombie.class
             ||!(a.level() instanceof ServerLevel w)||!w.getServer().isSameThread()||t.level()!=w
             ||w.getEntity(a.getUUID())!=a||w.getEntity(t.getUUID())!=t||a.getTarget()!=t||t.getTarget()!=a
             ||!a.isAlive()||!t.isAlive()||a.isBaby()||t.isBaby()||a.isNoAi()||t.isNoAi()||t.isInvulnerable()

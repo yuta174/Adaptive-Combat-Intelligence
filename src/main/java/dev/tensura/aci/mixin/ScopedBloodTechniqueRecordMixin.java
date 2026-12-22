@@ -16,6 +16,15 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 @Pseudo @Mixin(targets="com.github.hvnbael.trnightmare.ability.magic.blood.BloodTechnique",remap=false)
 abstract class ScopedBloodTechniqueRecordMixin {
+    @WrapOperation(method="addCharge",require=1,at=@At(value="INVOKE",target="Ljava/util/Map;put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"))
+    private static Object aci$nativeConvergenceRecord(Map<?,?> m,Object key,Object value,Operation<Object> stock,LivingEntity user,int max,int duration){
+        return ScopedBloodTechniques.addCharge(m,key,value,user,max,duration,()->stock.call(m,key,value));
+    }
+    @WrapMethod(method="consumeCharges")
+    private static int aci$ownedConvergenceReserve(LivingEntity user,Operation<Integer> stock){
+        return ScopedBloodTechniques.nativeChargeConsume(user,()->stock.call(user));
+    }
+
     @WrapOperation(method="startShell",at=@At(value="INVOKE",target="Ljava/util/Map;put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"))
     private static Object aci$shell(Map<?,?> map,Object key,Object value,Operation<Object> original,
                                     ServerLevel world,LivingEntity caster,DamageSource source,int seconds){

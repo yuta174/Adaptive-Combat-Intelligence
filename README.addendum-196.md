@@ -1,0 +1,3 @@
+## .196 Shizu Magic Sense
+
+`experimentalShizuMagicSense` is false by default. On the historical exact 68-mod NeoForge 21.1.250 profile, one naturally learned, permanent, unmastered Shizu Magic Sense skill can retain the same already-selected visible unowned vanilla foe during native Presence Concealment. It is only offered when the current native +0.5 sense improvement would actually beat that foe's concealment and the original native clear is about to run. It never searches for new targets, takes over someone else's slot/toggle or overrides Sentient. Normal native upkeep and bounded rollback retain the earlier independent Arch Daemon route. Dedicated-server qualification only.

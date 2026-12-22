@@ -31,9 +31,12 @@ import net.minecraft.world.phys.*;
 
 /** Shared synchronous native release. Source-only, intentionally no new skill grants or aura accounting. */
 public enum ScopedCoreRadial implements AciApi.Adapter {
+    DARK("darkness","spiritual.darkness.DarknessMagic",40,100,0,7.5),
     BLADE("aerial_blade","spiritual.wind.AerialBladeMagic",100,35000,10,3),
     FLARE("solar_flare","spiritual.light.SolarFlareMagic",120,35000,20,12),
     CONFUSION("confusion","aspectual.illusion.ConfusionMagic",100,2000,0,9);
+    public interface DarkRelease {}
+    public interface DarkEffect {}
     public static final String PREFIX="io.github.manasmods.tensura.ability.magic.";
     final ResourceLocation id;final String type;final int cast,cooldown;final double cost,range;
     ScopedCoreRadial(String id,String type,int cast,double cost,int cooldown,double range){
@@ -53,13 +56,19 @@ public enum ScopedCoreRadial implements AciApi.Adapter {
     private static final ThreadLocal<Frame> ACTIVE=new ThreadLocal<>();
     private static final WeakHashMap<Mob,Long> RETRY=new WeakHashMap<>();
     static ScopedCoreRadial adapter(ManasSkillInstance i){
-        if(i==null||!Settings.enabled||!Settings.verifiedDefaults||!Settings.scopedCoreRadial||Settings.legacyNativeAdapters
+        if(i==null||!Settings.enabled||!Settings.verifiedDefaults||(!Settings.scopedCoreRadial&&!Settings.scopedSpiritDarkness)||Settings.legacyNativeAdapters
             ||!Profile.EXACT||!StockCastOwnership.pinnedPair()||i.getModes()!=1)return null;
-        for(var r:values())if(r.id.equals(i.getSkillId())&&i.getSkill().getClass().getName().equals(r.type))return r;
+        for(var r:values())if(r.id.equals(i.getSkillId())&&i.getSkill().getClass().getName().equals(r.type)){
+            if(r==DARK)return Settings.scopedSpiritDarkness&&i.getSkill() instanceof DarkRelease&&
+                    i.getSkill() instanceof DarkEffect&&VerifiedLanes.pinnedCore()?r:null;
+            return Settings.scopedCoreRadial?r:null;
+        }
         return null;
     }
     private boolean pinned(){
         return switch(this){
+            case DARK -> {var q=ScopedCoreRadialConfigs.Dark.aci$config();
+                yield q.castTime==40&&q.magiculeCost==100D&&q.radius==7.5D&&q.darknessDuration==1800&&q.darknessLevel==5;}
             case BLADE -> {var q=ScopedCoreRadialConfigs.Aerial.aci$config();
                 yield q.castTime==100&&q.magiculeCost==35000&&q.range==3&&q.damage==200&&q.cooldown==10;}
             case FLARE -> {var q=ScopedCoreRadialConfigs.Flare.aci$config();
@@ -76,7 +85,10 @@ public enum ScopedCoreRadial implements AciApi.Adapter {
             &&w.getWorldBorder().isWithinBounds(new AABB(a.position(),t.position()).inflate(radius));
     }
     private static boolean live(ScopedCoreRadial r,Mob a,Mob t,ManasSkillInstance i){
-        if(r==null||adapter(i)!=r||!r.pinned()||a.getClass()!=GoblinEntity.class||t.getClass()!=Zombie.class
+        if(r==null||adapter(i)!=r||!r.pinned()||t.getClass()!=Zombie.class
+            ||(a.getClass()!=GoblinEntity.class&&(r==DARK?!VerifiedLanes.fieldResponseFighter(a,t):!VerifiedLanes.fieldInput(a,t,i)))
+            ||(r==DARK&&(StockCastOwnership.blocksAci(t)||SpellcraftPriority.blocks(a)||a.hasInfiniteMaterials()
+                ||i.getParentSkill()!=null||!Double.isFinite(i.getMastery())||i.getOwningStorage()!=SkillAPI.getSkillsFrom(a)))
             ||!(a.level() instanceof ServerLevel w)||t.level()!=w||!w.getServer().isSameThread()
             ||w.getEntity(a.getUUID())!=a||w.getEntity(t.getUUID())!=t||a.getTarget()!=t||t.getTarget()!=a
             ||!a.isAlive()||!t.isAlive()||a.isRemoved()||t.isRemoved()||a.isBaby()||t.isBaby()||t.isNoAi()
@@ -97,6 +109,8 @@ public enum ScopedCoreRadial implements AciApi.Adapter {
     }
     private static boolean useful(ScopedCoreRadial r,Mob a,Mob t){
         return switch(r){
+            case DARK -> !t.hasEffect(MobEffects.DARKNESS)&&a.getBoundingBox().inflate(r.range).intersects(t.getBoundingBox())
+                &&a.level().getEntitiesOfClass(LivingEntity.class,a.getBoundingBox().inflate(r.range+1),e->e!=a&&e!=t&&e.isAlive()).isEmpty();
             case BLADE -> a.onGround()&&t.onGround()&&!t.isInLiquid()&&a.getBoundingBox().inflate(3).intersects(t.getBoundingBox());
             case FLARE -> a.getBoundingBox().inflate(15).intersects(t.getBoundingBox())&&!t.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.FLASHED_BLINDNESS));
             case CONFUSION -> {
@@ -137,7 +151,7 @@ public enum ScopedCoreRadial implements AciApi.Adapter {
         if(ACTIVE.get()!=null||!(t instanceof Mob foe)||!aim(a,t,i))return false;
         var f=new Frame(adapter(i),a,foe,i,slot);if(!owns(f))return false;
         ACTIVE.set(f);
-        try{original.run();return f.paid&&(f.lane==CONFUSION?f.landed:f.damage&&i.onCoolDown(0));}
+        try{original.run();return f.paid&&((f.lane==CONFUSION||f.lane==DARK)?f.landed:f.damage&&i.onCoolDown(0));}
         finally{
             ACTIVE.remove();
             if(f.paid)RETRY.put(a,f.world.getGameTime()+Math.max(100,20L*f.lane.cooldown));
@@ -164,7 +178,7 @@ public enum ScopedCoreRadial implements AciApi.Adapter {
     }
     public static boolean hurt(LivingEntity t,DamageSource d,float n,LivingEntity m,BooleanSupplier actual){
         var f=ACTIVE.get();if(f==null||m!=f.actor)return actual.getAsBoolean();
-        if(f.lane==CONFUSION||f.damage||!write(f,t)||d.getEntity()!=m||n!=200f||!(d instanceof TensuraDamageSource s)
+        if(f.lane==DARK||f.lane==CONFUSION||f.damage||!write(f,t)||d.getEntity()!=m||n!=200f||!(d instanceof TensuraDamageSource s)
             ||s.tensura$getAbilityInstance()!=f.skill||s.tensura$getAbilityMode()!=0
             ||!d.is(f.lane==BLADE?TensuraDamageTypes.WIND_ELEMENTAL:TensuraDamageTypes.LIGHT_ELEMENTAL))return false;
         f.damage=true;return actual.getAsBoolean();
@@ -172,7 +186,15 @@ public enum ScopedCoreRadial implements AciApi.Adapter {
     public static boolean effect(LivingEntity t,MobEffectInstance e,LivingEntity m,BooleanSupplier actual){
         var f=ACTIVE.get();if(f==null||m!=f.actor)return actual.getAsBoolean();
         if(!write(f,t)||t.hasEffect(e.getEffect()))return false;
-        if(f.lane==CONFUSION){
+        if(f.lane==DARK){
+            if(f.scans!=1||f.effects!=0||!e.is(MobEffects.DARKNESS)||e.getDuration()!=1800||
+                e.getAmplifier()!=4||!useful(DARK,f.actor,f.foe))return false;
+            f.effects++;
+            boolean ok=actual.getAsBoolean();
+            var applied=t.getEffect(MobEffects.DARKNESS);
+            f.landed=ok&&applied!=null&&applied.getDuration()==1800&&applied.getAmplifier()==4;
+            return ok;
+        }else if(f.lane==CONFUSION){
             if(f.effects!=0||!e.is(TensuraMobEffects.getReference(TensuraMobEffects.CONFUSION))
                 ||e.getDuration()<75||e.getDuration()>600||e.getAmplifier()<0||e.getAmplifier()>2)return false;
         }else if(f.lane==FLARE){

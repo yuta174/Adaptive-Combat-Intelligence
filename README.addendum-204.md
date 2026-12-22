@@ -1,0 +1,3 @@
+## .204: War Gnome Earth Storm
+
+experimentalGnomeStorm defaults off. The pinned .250 profile supports the native unmastered, naturally known mode 0 on an unowned, unsummoned, non-Sentient War Gnome. Its current mutual foe must be an eligible nearby vanilla Zombie with clear safe vertical space and no players nearby. Native wind-up, fractional energy, barrier placement and renewing upkeep, effects, falling projectiles, and mastery remain in use. The committed foe is checked again at field, native Levitation, and projectile collisions; no stock Earth Spikes override, extra grants, saved orphaned field/projectile, or bystander scope extension. The channel stops on invalid authority or lost geometrical eligibility, without refunding already native-paid costs.

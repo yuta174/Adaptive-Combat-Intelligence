@@ -68,6 +68,7 @@ public final class FlameBreathChannel {
     }
     static boolean press(Mob a,LivingEntity t,ManasSkillInstance s,int key,BooleanSupplier original){
         if(START.get()!=null||PULSE.get()!=null||!starting(a,s))return false;
+        if(ScopedAddonBreaths.shape(s)!=null&&(!(t instanceof Mob f)||!ScopedAddonBreaths.ready(a,f,s)))return false;
         var start=new Start(a,t,s,key);START.set(start);
         try{return original.getAsBoolean()&&start.entered;}
         finally{START.remove();}
@@ -108,6 +109,7 @@ public final class FlameBreathChannel {
         if(SalamanderFlameCounter.exact(s)&&(start.actor.getTarget()!=start.foe||!SalamanderFlameCounter.ready(start.actor,s)))return false;
         if(SerpentFireBreak.shape(s)&&(start.actor.getTarget()!=start.foe||!SerpentFireBreak.ready(start.actor,s)))return false;
         if(MysticismBreathRoutes.match(s)!=null&&!MysticismBreathRoutes.ready(start.actor,s))return false;
+        if(ScopedAddonBreaths.shape(s)!=null&&(!(start.foe instanceof Mob t)||!ScopedAddonBreaths.ready(start.actor,t,s)))return false;
         start.entered=true;return true;
     }
     public static boolean enterHeld(LivingEntity a,ManasSkillInstance s,int mode){
@@ -166,9 +168,9 @@ public final class FlameBreathChannel {
         (a,s)->SalamanderFlameCounter.RANGE,(a,s,r)->a.getTarget(),FlameBreathChannel::eligible,t->null,false,SalamanderFlameCounter.TICKS);
     static final AciApi.Adapter FIREBREAK=new StandardCast.Profile(AciApi.Role.DAMAGE,0,86,false,true,
         (a,s)->SerpentFireBreak.RANGE,(a,s,r)->a.getTarget(),FlameBreathChannel::eligible,t->null,false,SerpentFireBreak.LIMIT);
-    static boolean tracked(AciApi.Adapter adapter){return adapter==ScopedSharedFlameBreath.INPUT||MysticismBreathRoutes.tracked(adapter)||adapter==IntrinsicBreaths.INPUT||adapter==ADAPTER||adapter==SPIRITUAL||adapter==WIND||adapter==COUNTER||adapter==FIREBREAK;}
+    static boolean tracked(AciApi.Adapter adapter){return adapter instanceof ScopedAddonBreaths||adapter==ScopedSharedFlameBreath.INPUT||MysticismBreathRoutes.tracked(adapter)||adapter==IntrinsicBreaths.INPUT||adapter==ADAPTER||adapter==SPIRITUAL||adapter==WIND||adapter==COUNTER||adapter==FIREBREAK;}
     static int mode(ManasSkillInstance i){var r=MysticismBreathRoutes.match(i);return r!=null?r.mode:DaemonWindGuard.shape(i)?DaemonWindGuard.MODE:0;}
-    static int ticks(ManasSkillInstance i){if(SerpentFireBreak.shape(i))return SerpentFireBreak.LIMIT;return SalamanderFlameCounter.exact(i)?SalamanderFlameCounter.TICKS:DaemonWindGuard.shape(i)?DaemonWindGuard.LIMIT:SalamanderFireBreath.shape(i)?SalamanderFireBreath.LIMIT:TICKS;}
+    static int ticks(ManasSkillInstance i){if(ScopedAddonBreaths.shape(i)!=null)return ScopedAddonBreaths.TICKS;if(SerpentFireBreak.shape(i))return SerpentFireBreak.LIMIT;return SalamanderFlameCounter.exact(i)?SalamanderFlameCounter.TICKS:DaemonWindGuard.shape(i)?DaemonWindGuard.LIMIT:SalamanderFireBreath.shape(i)?SalamanderFireBreath.LIMIT:TICKS;}
     static AciApi.Adapter adapter(ManasSkillInstance s){return exact(s)&&Stack.VALID?ADAPTER:null;}
     static boolean exact(ManasSkillInstance s){
         return s!=null&&ID.equals(s.getSkillId())&&s.getSkill().getClass()==FlameBreathSkill.class&&s.getModes()==1;
@@ -177,6 +179,7 @@ public final class FlameBreathChannel {
         return (LegacyConfig.enables(LegacyConfig.Lane.FLAME)&&Settings.flameBreath)||VerifiedLanes.flame(a,s,0);
     }
     static boolean eligible(Mob a,LivingEntity t,ManasSkillInstance s){
+        if(ScopedAddonBreaths.shape(s)!=null)return t instanceof Mob f&&ScopedAddonBreaths.stable(a,f,s);
         if(ScopedSharedFlameBreath.matches(s))return t instanceof Mob f&&ScopedSharedFlameBreath.stable(a,f,s);
         if(MysticismBreathRoutes.match(s)!=null)return t instanceof Mob f&&MysticismBreathRoutes.stable(a,f,s);
         if(IntrinsicBreaths.shape(s))return t instanceof Mob f&&IntrinsicBreaths.stable(a,f,s);
@@ -223,9 +226,33 @@ public final class FlameBreathChannel {
             if(!keep||!Combat.breathAuthority(c,in))return false;
             if((SalamanderFireBreath.shape(in.skill())&&tick<10)||(DaemonWindGuard.shape(in.skill())&&tick<DaemonWindGuard.windup(in.actor(),in.skill())))return c.body.get()==null&&!c.spawnTried;
             if(c.body.get()==null||c.body.get().isRemoved())return false;
+            if(ScopedAddonBreaths.shape(in.skill())!=null&&!ScopedAddonBreaths.accepts(c.body.get(),in.actor(),in.skill(),true))return false;
             return true;
         } catch(Declined decline){return false;}
         finally{PULSE.remove();}
+    }
+    public static boolean enterAddonHeld(LivingEntity a,ManasSkillInstance s,int tick,int mode){
+        var p=PULSE.get();
+        if(p==null||p.input.actor()!=a)return !startingScope(a)&&!Combat.ownsAddonBreathHold(a,s);
+        return p.input.skill()==s&&p.tick==tick&&ScopedAddonBreaths.adapter(s)!=null&&mode==0&&enterHeld(a,s,mode);
+    }
+    public static boolean payAddon(LivingEntity a,ManasSkillInstance s,int mode,BooleanSupplier original){
+        var p=PULSE.get();if(p==null||p.input.actor()!=a)return original.getAsBoolean();
+        var route=ScopedAddonBreaths.adapter(s);
+        if(route==null||p.input.skill()!=s||mode!=0||p.tick!=0||p.channel.nativeMeter!=0||!p.entered
+            ||!Combat.breathAuthority(p.channel,p.input)||!ScopedAddonBreaths.funded(p.input.actor(),s))return true;
+        var x=io.github.manasmods.tensura.storage.TensuraStorages.getExistenceFrom(a);
+        if(x==null)return true;
+        var mp=x.getMagicule();var ap=x.getAura();p.channel.nativeMeter=-1;ScopedAddonBreaths.spent(p.input.actor());
+        if(original.getAsBoolean()||io.github.manasmods.tensura.storage.TensuraStorages.getExistenceFrom(a)!=x
+            ||Math.abs(mp-x.getMagicule()-route.mp)>1e-6||x.getAura()!=ap)return true;
+        p.channel.nativeMeter=1;return !Combat.breathAuthority(p.channel,p.input);
+    }
+    public static boolean addonPush(LivingEntity actor,LivingEntity t){
+        var p=PULSE.get();if(p==null||p.input.actor()!=actor)return true;
+        var b=p.channel.body.get();
+        return p.input.target()==t&&p.channel.nativeMeter==1&&ScopedAddonBreaths.shape(p.input.skill())==ScopedAddonBreaths.VELDORA
+            &&b!=null&&contact(b,t);
     }
     public static boolean meter(LivingEntity a,ManasSkillInstance s,int mode,int tick,BooleanSupplier original){
         var p=PULSE.get();
@@ -266,8 +293,10 @@ public final class FlameBreathChannel {
                 ||ScopedSharedFlameBreath.matches(s)&&(p.tick!=0||p.channel.nativeMeter!=0
                     ||!ScopedSharedFlameBreath.shape(b,p.input.actor(),s)||!sameSource(b,s))
                 ||IntrinsicBreaths.shape(s)&&(!IntrinsicBreaths.accepts(b,p.input.actor(),s,p.tick)||!sameSource(b,s))
+                ||ScopedAddonBreaths.shape(s)!=null&&(p.tick!=0||p.channel.nativeMeter!=1
+                    ||!ScopedAddonBreaths.accepts(b,p.input.actor(),s,false)||!sameSource(b,s))
                 ||MysticismBreathRoutes.match(s)!=null&&(p.channel.nativeMeter!=1||!MysticismBreathRoutes.accepts(b,p.input.actor(),s,mode,p.tick))
-                ||MysticismBreathRoutes.match(s)==null&&!IntrinsicBreaths.shape(s)&&!DaemonWindGuard.shape(s)&&!SalamanderFlameCounter.exact(s)&&!SerpentFireBreak.shape(s)&&!(b instanceof FlameBreathProjectile)
+                ||MysticismBreathRoutes.match(s)==null&&ScopedAddonBreaths.shape(s)==null&&!IntrinsicBreaths.shape(s)&&!DaemonWindGuard.shape(s)&&!SalamanderFlameCounter.exact(s)&&!SerpentFireBreak.shape(s)&&!(b instanceof FlameBreathProjectile)
                 ||!Combat.breathAuthority(p.channel,p.input))throw new Declined();
         p.channel.spawnTried=true;
         if(SalamanderFlameCounter.exact(s))SalamanderFlameCounter.attempted(p.input.actor());
@@ -294,6 +323,7 @@ public final class FlameBreathChannel {
         var a=m.actor.get();var t=m.target.get();var s=m.skill.get();
         return a!=null&&t!=null&&s!=null&&e==t&&m.channel.body.get()==body&&body.getOwner()==a
             &&!body.isRemoved()&&(!m.sharedFlame()||ScopedSharedFlameBreath.shape(body,a,s)&&ScopedFlameBurn.permitsCounter(body,e))
+            &&(ScopedAddonBreaths.shape(s)==null||ScopedAddonBreaths.accepts(body,a,s,true)&&sameSource(body,s))
             &&MysticismBreathRoutes.readyBodyForImpact(body,s)&&Combat.breathAuthority(m.channel,new Combat.FieldInput(a,t,s,m.owner));
     }
     public static void tick(BreathEntity b,Runnable original){
@@ -303,7 +333,7 @@ public final class FlameBreathChannel {
         var a=m.actor.get();var t=m.target.get();
         float x=a.getXRot(),y=a.getYRot(),head=a.getYHeadRot();
         try{
-            if(m.sharedFlame()||MysticismBreathRoutes.match(m.skill.get())!=null||SalamanderFireBreath.shape(m.skill.get())||DaemonWindGuard.shape(m.skill.get())||SalamanderFlameCounter.exact(m.skill.get())||SerpentFireBreak.shape(m.skill.get())){
+            if(m.sharedFlame()||ScopedAddonBreaths.shape(m.skill.get())!=null||MysticismBreathRoutes.match(m.skill.get())!=null||SalamanderFireBreath.shape(m.skill.get())||DaemonWindGuard.shape(m.skill.get())||SalamanderFlameCounter.exact(m.skill.get())||SerpentFireBreak.shape(m.skill.get())){
                 Vec3 center=t.getBoundingBox().getCenter();
                 a.lookAt(Anchor.EYES,center.add(0,a.getEyeHeight()-a.getBbHeight()/2D,0));
             }else a.lookAt(Anchor.EYES,t.getEyePosition());

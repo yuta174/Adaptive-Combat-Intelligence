@@ -2,9 +2,11 @@ package dev.tensura.aci.mixin;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import dev.tensura.aci.ProjectileSpells;
+import dev.tensura.aci.ScopedPrismaticFracture;
 import dev.tensura.aci.ScopedChargeLances;
 import dev.tensura.aci.ScopedNativeLightVolley;
 import dev.tensura.aci.ScopedWindTornado;
+import dev.tensura.aci.ScopedPrideCopy;
 import dev.tensura.aci.SerpentWindBlade;
 import dev.tensura.aci.GnomeStorm;
 import dev.tensura.aci.BloodWispBlade;
@@ -36,15 +38,15 @@ public abstract class ProjectileMixin {
     @Inject(method="tick",at=@At("HEAD"),cancellable=true,remap=false)
     private void aci$terminateCoreCloud(CallbackInfo ci){
         Entity e=(Entity)(Object)this;
-        if(!dev.tensura.aci.ScopedCoreClouds.behavior(e)){e.discard();ci.cancel();}
+        if(!dev.tensura.aci.ScopedCreationRocks.allow(e,null)||!ScopedPrismaticFracture.allow(e,null)||!dev.tensura.aci.ScopedCoreClouds.behavior(e)){e.discard();ci.cancel();}
     }
     @Inject(method="shouldGrief",at=@At("HEAD"),cancellable=true,remap=false)
-    private void aci$noGrief(CallbackInfoReturnable<Boolean> cir){if(ScopedWindTornado.marked((Entity)(Object)this)||ScopedNativeLightVolley.marked((Entity)(Object)this)||ScopedChargeLances.marked((Entity)(Object)this)||dev.tensura.aci.ScopedCoreSpikes.marked((Entity)(Object)this)||dev.tensura.aci.ShizuHeatStorm.marked((Entity)(Object)this)||dev.tensura.aci.ScopedCoreBeams.marked((Entity)(Object)this)||dev.tensura.aci.ScopedCoreClouds.marked((Entity)(Object)this)||GnomeStorm.marked((Entity)(Object)this)||ProjectileSpells.marked((Entity)(Object)this)||HeatWavePress.marked((Entity)(Object)this)||RaphaelBodies.marked((Entity)(Object)this)||BloodWispBlade.marked((Entity)(Object)this)||ScopedAspectualJails.marked((Entity)(Object)this)||dev.tensura.aci.ScopedFlameJails.marked((Entity)(Object)this)||dev.tensura.aci.ScopedBlizzardFields.marked((Entity)(Object)this))cir.setReturnValue(false);}
+    private void aci$noGrief(CallbackInfoReturnable<Boolean> cir){if(dev.tensura.aci.ScopedCreationRocks.marked((Entity)(Object)this)){cir.setReturnValue(false);return;}if(ScopedPrismaticFracture.marked((Entity)(Object)this)||dev.tensura.aci.ScopedNativeAuraVolleys.marked((Entity)(Object)this)||ScopedWindTornado.marked((Entity)(Object)this)||ScopedNativeLightVolley.marked((Entity)(Object)this)||ScopedChargeLances.marked((Entity)(Object)this)||dev.tensura.aci.ScopedCoreSpikes.marked((Entity)(Object)this)||dev.tensura.aci.ShizuHeatStorm.marked((Entity)(Object)this)||dev.tensura.aci.ScopedCoreBeams.marked((Entity)(Object)this)||dev.tensura.aci.ScopedCoreClouds.marked((Entity)(Object)this)||GnomeStorm.marked((Entity)(Object)this)||ProjectileSpells.marked((Entity)(Object)this)||HeatWavePress.marked((Entity)(Object)this)||RaphaelBodies.marked((Entity)(Object)this)||BloodWispBlade.marked((Entity)(Object)this)||ScopedAspectualJails.marked((Entity)(Object)this)||dev.tensura.aci.ScopedFlameJails.marked((Entity)(Object)this)||dev.tensura.aci.ScopedBlizzardFields.marked((Entity)(Object)this))cir.setReturnValue(false);}
     @Inject(method="hitEntity",at=@At("HEAD"),cancellable=true,remap=false)
     private void aci$guardHit(Entity target, ProjectileHitResult result, CallbackInfoReturnable<Boolean> cir,
                               @Share("aciImpact") LocalRef<ProjectileSpells.Impact> impact) {
         Entity projectile = (Entity)(Object)this;
-        if (!ScopedWindTornado.ordinaryHit(projectile,target)||!ScopedNativeLightVolley.allow(projectile,target)||!ScopedChargeLances.allow(projectile,target)||!ScopedAspectualJails.allow(projectile,target)||!dev.tensura.aci.ScopedFlameJails.allow(projectile,target)||!dev.tensura.aci.ScopedBlizzardFields.allow(projectile,target)||!dev.tensura.aci.ScopedCoreSpikes.allow(projectile,target)||projectile instanceof io.github.manasmods.tensura.entity.magic.barrier.HeatStormEntity hs&&dev.tensura.aci.ShizuHeatStorm.marked(hs)&&!(target instanceof LivingEntity lt&&dev.tensura.aci.ShizuHeatStorm.mayContact(hs,lt))||!dev.tensura.aci.ScopedCoreBeams.allow(projectile,target)||!dev.tensura.aci.ScopedCoreClouds.allow(projectile,target)||!SerpentWindBlade.contact(projectile,target)||!GnomeStorm.shotContact(projectile,target)||!BloodWispBlade.contact(projectile,target) || !ScopedFields.allow(projectile, target) || !ProjectileSpells.allow(projectile, target) || !ProjectileSpells.physicalBladeContact(projectile,target)||!RaphaelBodies.clearContact(projectile,target)) {
+        if (!dev.tensura.aci.ScopedCreationRocks.allow(projectile,target)||!ScopedPrismaticFracture.allow(projectile,target)||!ScopedWindTornado.ordinaryHit(projectile,target)||!ScopedNativeLightVolley.allow(projectile,target)||!ScopedChargeLances.allow(projectile,target)||!ScopedAspectualJails.allow(projectile,target)||!dev.tensura.aci.ScopedFlameJails.allow(projectile,target)||!dev.tensura.aci.ScopedBlizzardFields.allow(projectile,target)||!dev.tensura.aci.ScopedCoreSpikes.allow(projectile,target)||projectile instanceof io.github.manasmods.tensura.entity.magic.barrier.HeatStormEntity hs&&dev.tensura.aci.ShizuHeatStorm.marked(hs)&&!(target instanceof LivingEntity lt&&dev.tensura.aci.ShizuHeatStorm.mayContact(hs,lt))||!dev.tensura.aci.ScopedCoreBeams.allow(projectile,target)||!dev.tensura.aci.ScopedCoreClouds.allow(projectile,target)||!SerpentWindBlade.contact(projectile,target)||!GnomeStorm.shotContact(projectile,target)||!BloodWispBlade.contact(projectile,target) || !ScopedFields.allow(projectile, target) || !ProjectileSpells.allow(projectile, target) || !ProjectileSpells.physicalBladeContact(projectile,target)||!RaphaelBodies.clearContact(projectile,target)) {
             cir.setReturnValue(false);
         } else if (result != ProjectileHitResult.PASS) {
             impact.set(ProjectileSpells.beforeHit(projectile, target));
@@ -67,23 +69,30 @@ public abstract class ProjectileMixin {
         target="Lnet/minecraft/world/entity/Entity;hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"))
     private boolean aci$nativeHeatHurt(Entity target,DamageSource source,float amount,Operation<Boolean> original){
         Entity body=(Entity)(Object)this;
-        if(!ScopedWindTornado.write(source,target)||!ScopedNativeLightVolley.damage(body,target,source,amount)||!ScopedChargeLances.write(target,source)||!dev.tensura.aci.ScopedBlizzardFields.damage(target,source))return false;
+        if(!dev.tensura.aci.ScopedCreationRocks.damage(body,target,source,amount)||!dev.tensura.aci.ScopedNativeAuraVolleys.directWrite(body,target,source,amount)||!ScopedWindTornado.write(source,target)||!ScopedNativeLightVolley.damage(body,target,source,amount)||!ScopedChargeLances.write(target,source)||!dev.tensura.aci.ScopedBlizzardFields.damage(target,source))return false;
         if(ScopedAspectualJails.marked(body)&&(!(target instanceof LivingEntity t)||!ScopedAspectualJails.damageSource(body,t,source))
             ||dev.tensura.aci.ScopedFlameJails.marked(body)&&(!(target instanceof LivingEntity u)||!dev.tensura.aci.ScopedFlameJails.damageSource(body,u,source)))return false;
+        if(ScopedPrismaticFracture.marked(body))
+            return ScopedPrismaticFracture.hurt(body,target,source,amount,()->original.call(target,source,amount));
         return dev.tensura.aci.ScopedCoreSpikes.allow((Entity)(Object)this,target)&&dev.tensura.aci.ShizuHeatStorm.allow((Entity)(Object)this,target)&&dev.tensura.aci.ScopedCoreBeams.allow((Entity)(Object)this,target)&&dev.tensura.aci.ScopedCoreClouds.allow((Entity)(Object)this,target)&&dev.tensura.aci.ScopedFireWalls.allow((Entity)(Object)this,target)&&dev.tensura.aci.ScopedCutShots.castContact((Entity)(Object)this,target)&&SerpentWindBlade.contact((Entity)(Object)this,target)&&GnomeStorm.shotContact((Entity)(Object)this,target)&&BloodWispBlade.contact((Entity)(Object)this,target)&&RaphaelBodies.clearContact((Entity)(Object)this,target)
-            &&HeatWavePress.hurt((Entity)(Object)this,target,source,amount,()->original.call(target,source,amount));
+            &&HeatWavePress.hurt((Entity)(Object)this,target,source,amount,
+                ()->dev.tensura.aci.ScopedCutShots.auraSlashNativeHurt(body,target,source,()->original.call(target,source,amount)));
     }
 
     @WrapOperation(method="dealDamage(Lnet/minecraft/world/entity/Entity;FF)Z",at=@At(value="INVOKE",
         target="Lio/github/manasmods/tensura/damage/TensuraDamageHelper;hurtDouble(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/damagesource/DamageSource;FLnet/minecraft/world/damagesource/DamageSource;F)Z"))
     private boolean aci$noAddedHeatComponent(Entity target,DamageSource first,float amount,DamageSource second,float extra,Operation<Boolean> original){
         Entity body=(Entity)(Object)this;
-        if(!ScopedWindTornado.write(first,target)||!ScopedWindTornado.write(second,target)||ScopedNativeLightVolley.marked(body)||!ScopedChargeLances.write(target,first)||!ScopedChargeLances.write(target,second)||!dev.tensura.aci.ScopedBlizzardFields.damage(target,first)||!dev.tensura.aci.ScopedBlizzardFields.damage(target,second))return false;
+        if(ScopedPrideCopy.marked(body))
+            return ScopedPrideCopy.split(body,target,first,amount,second,extra,()->original.call(target,first,amount,second,extra));
+        if(dev.tensura.aci.ScopedZombieBreath.marked(body))
+            return dev.tensura.aci.ScopedZombieBreath.split(body,target,first,amount,second,extra,()->original.call(target,first,amount,second,extra));
+        if(ScopedPrismaticFracture.marked(body)||!ScopedWindTornado.write(first,target)||!ScopedWindTornado.write(second,target)||ScopedNativeLightVolley.marked(body)||!ScopedChargeLances.write(target,first)||!ScopedChargeLances.write(target,second)||!dev.tensura.aci.ScopedBlizzardFields.damage(target,first)||!dev.tensura.aci.ScopedBlizzardFields.damage(target,second))return false;
         if(ScopedAspectualJails.marked(body)&&(!(target instanceof LivingEntity t)||!ScopedAspectualJails.damageSource(body,t,first)
             ||!ScopedAspectualJails.damageSource(body,t,second))
             ||dev.tensura.aci.ScopedFlameJails.marked(body)&&(!(target instanceof LivingEntity u)||!dev.tensura.aci.ScopedFlameJails.damageSource(body,u,first)
                 ||!dev.tensura.aci.ScopedFlameJails.damageSource(body,u,second)))return false;
-        return dev.tensura.aci.ScopedCoreSpikes.allow((Entity)(Object)this,target)&&dev.tensura.aci.ShizuHeatStorm.allow((Entity)(Object)this,target)&&dev.tensura.aci.ScopedCoreBeams.allow((Entity)(Object)this,target)&&dev.tensura.aci.ScopedCoreClouds.allow((Entity)(Object)this,target)&&dev.tensura.aci.ScopedFireWalls.allow((Entity)(Object)this,target)&&dev.tensura.aci.ScopedCutShots.castContact((Entity)(Object)this,target)&&!BloodWispBlade.marked((Entity)(Object)this)&&!HeatWavePress.marked((Entity)(Object)this)&&!RaphaelBodies.marked((Entity)(Object)this)&&original.call(target,first,amount,second,extra);
+        return dev.tensura.aci.ScopedCoreSpikes.allow((Entity)(Object)this,target)&&dev.tensura.aci.ShizuHeatStorm.allow((Entity)(Object)this,target)&&dev.tensura.aci.ScopedCoreBeams.allow((Entity)(Object)this,target)&&dev.tensura.aci.ScopedCoreClouds.allow((Entity)(Object)this,target)&&dev.tensura.aci.ScopedFireWalls.allow((Entity)(Object)this,target)&&dev.tensura.aci.ScopedCutShots.castContact((Entity)(Object)this,target)&&!BloodWispBlade.marked((Entity)(Object)this)&&!HeatWavePress.marked((Entity)(Object)this)&&!RaphaelBodies.marked((Entity)(Object)this)&&dev.tensura.aci.ScopedCurrentUnbroken.projectile(body,target,second,extra,()->original.call(target,first,amount,second,extra));
     }
 
     @Inject(method="applyEffectAround",at=@At("HEAD"),cancellable=true)
@@ -93,6 +102,9 @@ public abstract class ProjectileMixin {
 
     @WrapOperation(method="hitEntity",at=@At(value="INVOKE",target="Lio/github/manasmods/tensura/entity/TensuraProjectile;knockBack(Lnet/minecraft/world/entity/Entity;)V"))
     private void aci$noBladeExtraKnockback(TensuraProjectile projectile,Entity target,Operation<Void> original) {
+        if(ScopedPrideCopy.marked(projectile)){
+            ScopedPrideCopy.impulse(projectile,target,()->original.call(projectile,target));return;
+        }
         if (!ProjectileSpells.isCommonBlade(projectile)&&!HeatWavePress.marked(projectile)&&!RaphaelBodies.marked(projectile)&&ScopedAspectualJails.allow(projectile,target)&&!dev.tensura.aci.ScopedFlameJails.marked(projectile)) original.call(projectile,target);
     }
 

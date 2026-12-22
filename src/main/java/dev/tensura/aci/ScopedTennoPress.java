@@ -49,13 +49,13 @@ public enum ScopedTennoPress implements AciApi.Adapter {
         return null;
     }
     private static boolean live(ScopedTennoPress s,Mob a,LivingEntity t,ManasSkillInstance i){
-        if(s==null||adapter(i)!=s||a.getClass()!=GoblinEntity.class||t==null||t.getClass()!=Zombie.class
+        if(s==null||adapter(i)!=s||(a.getClass()!=GoblinEntity.class&&(s!=BLACK||!VerifiedLanes.fieldInput(a,t,i)))||t==null||t.getClass()!=Zombie.class
             ||!(a.level() instanceof ServerLevel w)||!w.getServer().isSameThread()||t.level()!=w
             ||w.getEntity(a.getUUID())!=a||w.getEntity(t.getUUID())!=t||a.getTarget()!=t||((Mob)t).getTarget()!=a||((Mob)t).isNoAi()
             ||!a.isAlive()||!t.isAlive()||a.isBaby()||t.isBaby()||t.isInvulnerable()||!t.isPickable()
             ||a.isPassenger()||a.isVehicle()||a.isSleeping()||a.isUsingItem()||a.isShiftKeyDown()
             ||StockCastOwnership.blocksAci(a)||!NativeOwnership.confirmedUnowned(a)||!NativeOwnership.confirmedUnowned(t)
-            ||!NativeOwnership.singleOwnerLane(a,t,null)||NativeOrigins.changing(a)||SerpentLance.summoned(a)||SerpentLance.summoned(t)
+            ||!NativeOwnership.singleOwnerLane(a,t,null)||NativeOrigins.changing(a)||SerpentLance.summoned(a)||SerpentLance.summoned((Mob)t)
             ||w.getNearestPlayer(a,64)!=null||w.getNearestPlayer(t,64)!=null||!Combat.eligibleBaseDelayedAttack(a,t)
             ||!a.hasLineOfSight(t)||a.distanceToSqr(t)<(s==SHIFT?4:16)||a.distanceToSqr(t)>s.distance()*s.distance()
             ||i.isTemporarySkill()||i.isSubInstance()||i.shouldRemove()||i.isToggled()||i.getMastery()<0||i.isMastered(a)

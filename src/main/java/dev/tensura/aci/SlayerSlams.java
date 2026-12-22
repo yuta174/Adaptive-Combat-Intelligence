@@ -27,7 +27,8 @@ public enum SlayerSlams implements AciApi.Adapter {
         "gravity_dragon_fist",new Lane(5,105,-.6,3),
         "gravity_god_press",new Lane(6,105,-.8,3),
         "arcane_dragon_fist",new Lane(5.5,120,1,4),
-        "blood_devil_reap",new Lane(5.5,100,.8,3));
+        "blood_devil_reap",new Lane(5.5,100,.8,3),
+        "nuclear_god_fission",new Lane(5,110,1.1,4));
     private static final double COST=1300;
     private static final ThreadLocal<Frame> ACTIVE=new ThreadLocal<>();
     private static final class Profile {
@@ -43,10 +44,16 @@ public enum SlayerSlams implements AciApi.Adapter {
     }
     private static final class Declined extends RuntimeException {Declined(){super(null,null,false,false);}}
     public static Set<String> ids(){return LANES.keySet();}
+    static boolean nativeFission(ManasSkillInstance i){
+        return i!=null&&i.getSkillId()!=null&&"trnightmare".equals(i.getSkillId().getNamespace())
+            &&"nuclear_god_fission".equals(i.getSkillId().getPath())
+            &&i.getSkill() instanceof ArcaneSlayerSpellMagic m&&m.spell()==com.github.hvnbael.trnightmare.ability.magic.slayer.ArcaneSpell.NUCLEAR_GOD_FISSION
+            &&ScopedSlayerHazards.configured(m.spell());
+    }
     static SlayerSlams adapter(ManasSkillInstance i){
         var id=i.getSkillId();
         return id!=null&&id.getNamespace().equals("trnightmare")&&LANES.containsKey(id.getPath())
-            &&Settings.enabled&&Settings.verifiedDefaults&&Settings.scopedSlayerSlams&&Settings.nightmaresMagic
+            &&Settings.enabled&&Settings.verifiedDefaults&&(id.getPath().equals("nuclear_god_fission")?nativeFission(i):Settings.scopedSlayerSlams)&&Settings.nightmaresMagic
             &&!Settings.legacyNativeAdapters&&Profile.MATCH&&StockCastOwnership.pinnedPair()
             &&i.getModes()==1&&i.getSkill().getClass().getName().equals(TYPE)?INPUT:null;
     }
@@ -59,7 +66,7 @@ public enum SlayerSlams implements AciApi.Adapter {
             return c.magiculeCost==COST&&c.radius==f.radius&&c.cooldown==5
                 &&c.damage==f.damage&&c.knockback==f.push&&c.effectSeconds==f.seconds
                 &&spell.getMagiculeCost(a,i,0)==COST&&spell.getDefaultCastTime()==0
-                &&spell.getCastingTime(i,a)>=0&&spell.getCastingTime(i,a)<=1
+                &&(nativeFission(i)?spell.getCastingTime(i,a)==1:spell.getCastingTime(i,a)>=0&&spell.getCastingTime(i,a)<=1)
                 &&SchoolSlayerArts.canStart(a,spell.spell())&&SchoolSlayerArts.cooldown(spell.spell())==5;
         }catch(RuntimeException|LinkageError unavailable){return false;}
     }
@@ -86,7 +93,13 @@ public enum SlayerSlams implements AciApi.Adapter {
             &&state.getMagicule()>=COST+.1*max&&i.canActivateSkill(a,0);
     }
     static boolean candidate(Mob a,ManasSkillInstance i){
-        if(!Settings.scopedSlayerSlams)return false;var t=a.getTarget();return base(a,t,i)&&budget(a,i);
+        var t=a.getTarget();
+        if(nativeFission(i))return fissionAuthority(a,t,i)&&ScopedGoldDevilCharge.ready(a,i);
+        return base(a,t,i)&&budget(a,i);
+    }
+    static boolean fissionAuthority(Mob a,LivingEntity t,ManasSkillInstance i){
+        return nativeFission(i)&&base(a,t,i)&&budget(a,i)&&ScopedSlayerHazards.pre(a,t,
+            com.github.hvnbael.trnightmare.ability.magic.slayer.ArcaneSpell.NUCLEAR_GOD_FISSION);
     }
     public AciApi.Role role(){return AciApi.Role.DAMAGE;}
     public int mode(){return 0;}
@@ -97,11 +110,11 @@ public enum SlayerSlams implements AciApi.Adapter {
     public boolean eligible(Mob a,LivingEntity t,ManasSkillInstance i){return base(a,t,i)&&budget(a,i);}
 
 
-    static boolean aim(Mob a,LivingEntity t,ManasSkillInstance i){return base(a,t,i)&&budget(a,i);}
+    static boolean aim(Mob a,LivingEntity t,ManasSkillInstance i){return a.getTarget()==t&&candidate(a,i);}
     static boolean release(Mob a,LivingEntity t,ManasSkillInstance i,int key,Runnable stock){
         if(ACTIVE.get()!=null||!aim(a,t,i)||!(t instanceof Mob foe))return false;
         var f=new Frame(a,foe,i,key);ACTIVE.set(f);
-        try{stock.run();return f.paid&&f.ranDamage;}
+        try{if(nativeFission(i))return ScopedGoldDevilCharge.release(a,t,i,key,stock)&&f.paid&&f.ranDamage;stock.run();return f.paid&&f.ranDamage;}
         catch(Declined stopped){return false;}
         finally{ACTIVE.remove();}
     }
@@ -128,13 +141,24 @@ public enum SlayerSlams implements AciApi.Adapter {
         var f=ACTIVE.get();if(f==null||f.a!=a)return stock.getAsBoolean();
         if(!f.entered||!f.dispatch||f.i!=i||mode!=0||f.paying||f.paid||!armed(f)||!budget(f.a,f.i))return true;
         f.paying=true;
-        try{boolean failed=stock.getAsBoolean();f.paid=!failed;return failed;}finally{f.paying=false;}
+        try{
+            if(!nativeFission(i)){boolean failed=stock.getAsBoolean();f.paid=!failed;return failed;}
+            if(!ScopedGoldDevilCharge.released(a))return true;
+            var ep=TensuraStorages.getExistenceFrom(a);
+            if(ep==null||!Double.isFinite(ep.getMagicule())||!Double.isFinite(ep.getAura()))return true;
+            double mp=ep.getMagicule(),ap=ep.getAura();
+            f.paid=!stock.getAsBoolean()&&TensuraStorages.getExistenceFrom(a)==ep&&Math.abs(mp-ep.getMagicule()-COST)<=1e-5&&ep.getAura()==ap;
+            return !f.paid;
+        }finally{f.paying=false;}
     }
     public static boolean cast(SlayerArts.Striker striker,BooleanSupplier stock){
         var f=ACTIVE.get();if(f==null||f.a!=striker.caster())return stock.getAsBoolean();
         if(!f.paid||!f.dispatch||!f.entered||f.striker!=null||!matching(f,striker)||!armed(f))return false;
         f.striker=striker;
-        try{return stock.getAsBoolean()&&f.ranDamage;}
+        try{
+            if(nativeFission(f.i))return ScopedSlayerHazards.inlineFission(striker,f.a,f.t,()->stock.getAsBoolean()&&f.ranDamage)||f.ranDamage;
+            return stock.getAsBoolean()&&f.ranDamage;
+        }
         catch(Declined stopped){return f.ranDamage;} // preserve native cooldown when its first damage already committed
         finally{f.striker=null;}
     }

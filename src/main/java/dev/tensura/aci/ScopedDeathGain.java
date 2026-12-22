@@ -1,6 +1,8 @@
 package dev.tensura.aci;
 
 import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.DoubleSupplier;
@@ -17,6 +19,10 @@ import io.github.manasmods.tensura.registry.attribute.TensuraAttributes;
 import io.github.manasmods.tensura.storage.TensuraStorages;
 import io.github.manasmods.tensura.world.TensuraGameRules;
 import net.minecraft.core.Holder;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import io.github.manasmods.tensura.storage.Alignment;
+import io.github.manasmods.tensura.storage.ep.IExistence;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
@@ -31,13 +37,34 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 /** Authentic temporary native toggle for two stat reads in one real native mob death award. */
 public final class ScopedDeathGain {
     public interface Hook {}
+    public static final String JINCHURIKI="io.github.Memoires.mysticism.ability.skill.unique.JinchurikiSkill";
+    private static final class MysticPin {
+        static final boolean OK=digest();
+        static boolean digest(){
+            try{return NightmareDiscovery.hasDigest("mysticism","61e98fe4666cb2baa35396dca7d4e1bb7e41069f2ddfc4af9799b2bb5eb442d3");}
+            catch(java.io.IOException|java.security.GeneralSecurityException|RuntimeException|LinkageError absent){return false;}
+        }
+    }
     private enum Lane {
-        GOURMAND("gourmand",GourmandSkill.class), BERSERKER("berserker",BerserkerSkill.class);
+        GOURMAND("tensura","gourmand",GourmandSkill.class.getName()),
+        BERSERKER("tensura","berserker",BerserkerSkill.class.getName()),
+        JIN("mysticism","jinchuriki",JINCHURIKI);
         final ResourceLocation id;
-        final Class<?> type;
-        Lane(String path,Class<?> type){id=ResourceLocation.fromNamespaceAndPath("tensura",path);this.type=type;}
-        double amount(Mob actor,ManasSkillInstance i){return this==BERSERKER?2D:i.isMastered(actor)?7.5D:3D;}
-        boolean exactConfig(){
+        final String type;
+        Lane(String ns,String path,String type){id=ResourceLocation.fromNamespaceAndPath(ns,path);this.type=type;}
+        boolean enabled(){return this==JIN?Settings.scopedJinchurikiGain&&MysticPin.OK:Settings.scopedDeathGain;}
+        double amount(Mob actor,ManasSkillInstance i){return this==JIN?(i.isMastered(actor)?6D:3D)
+            :this==BERSERKER?2D:i.isMastered(actor)?7.5D:3D;}
+        boolean exactConfig(ManasSkillInstance i){
+            if(this==JIN){
+                if(i.getModes()!=2||!Double.isFinite(i.getMastery()))return false;
+                try{
+                    var f=i.getSkill().getClass().getDeclaredField("CONFIG");if(!f.trySetAccessible())return false;
+                    var c=f.get(null);if(c==null)return false;
+                    return c.getClass().getField("epGainIncrease").getInt(c)==6
+                        &&c.getClass().getField("epGainIncreaseMastered").getInt(c)==11;
+                }catch(ReflectiveOperationException|RuntimeException unavailable){return false;}
+            }
             var c=ConfigRegistry.getConfig(UniqueSkillConfig.class);
             if(c==null)return false;
             return this==BERSERKER?c.Berserker!=null&&c.Berserker.auraPercentage==2D&&c.Berserker.magiculePercentage==2D:
@@ -48,15 +75,20 @@ public final class ScopedDeathGain {
     private static final Set<LivingEntity> CREDITED=Collections.newSetFromMap(new WeakHashMap<>());
     private static final ThreadLocal<Call> PENDING=new ThreadLocal<>(), AWARD=new ThreadLocal<>();
     private static final ThreadLocal<Lease> OWNED=new ThreadLocal<>();
+    private static final Map<ManasSkillInstance,Lease> JIN_FLAGS=Collections.synchronizedMap(new IdentityHashMap<>());
     private record Call(Mob a,Mob t,DamageSource fatal,double award) {}
     private static final class Lease {
         final Call call; final SkillStorage storage; final Lane lane; final ManasSkillInstance skill;
         final AttributeInstance aura,mp;
         final double expected, rawAura, rawMP;
-        AttributeModifier auraMod,mpMod;
-        boolean armed, closing;
+        final Limits limits;
+        volatile AttributeModifier auraMod,mpMod,auraOff,mpOff;
+        volatile boolean jinBit,jinForeign;
+        int jinWrite;
+        boolean jinOff,armed,closing;
         Lease(Call c,SkillStorage s,Lane l,ManasSkillInstance i,AttributeInstance a,AttributeInstance m,double originalAura,double originalMP){
             call=c;storage=s;lane=l;skill=i;aura=a;mp=m;expected=l.amount(c.a,i);rawAura=originalAura;rawMP=originalMP;
+            limits=l==Lane.JIN?Limits.capture(c.a):null;
         }
         boolean ownsBoth(){
             return auraMod!=null&&mpMod!=null&&aura.getModifier(lane.id)==auraMod&&mp.getModifier(lane.id)==mpMod
@@ -70,7 +102,7 @@ public final class ScopedDeathGain {
     private static final ThreadLocal<Samples> READS=new ThreadLocal<>();
 
     private static boolean enabled(){
-        return Settings.enabled&&Settings.verifiedDefaults&&!Settings.legacyNativeAdapters&&Settings.scopedDeathGain
+        return Settings.enabled&&Settings.verifiedDefaults&&!Settings.legacyNativeAdapters&&(Settings.scopedDeathGain||Settings.scopedJinchurikiGain&&MysticPin.OK)
             &&OfflinePackProjectileProfile.matches()&&VerifiedLanes.pinnedCore()&&StockCastOwnership.pinnedPair();
     }
     private static boolean eligible(Call c){
@@ -99,7 +131,8 @@ public final class ScopedDeathGain {
         return SkillAPI.getSkillsFrom(a)==f.storage&&f.storage.getSkill(f.lane.id).orElse(null)==f.skill;
     }
     private static boolean vacant(Lease f){
-        if(!eligible(f.call)||!sameSlot(f)||!f.lane.exactConfig()||f.skill.isToggled()
+        if(!eligible(f.call)||!sameSlot(f)||!f.lane.exactConfig(f.skill)||f.skill.isToggled()
+            ||f.lane==Lane.JIN&&(f.limits==null||!f.limits.same(f.call.a))
             ||f.skill.shouldRemove()||f.skill.isTemporarySkill()||f.skill.isSubInstance()||f.skill.getMastery()<0D
             ||f.skill.onCoolDown(0)||!f.skill.canActivateSkill(f.call.a,0)||!f.skill.canInteractSkill(f.call.a)||!f.skill.canBeToggled(f.call.a)
             ||!f.storage.getHeldSkills().isEmpty()
@@ -158,26 +191,30 @@ public final class ScopedDeathGain {
         if(!Double.isFinite(rawMP)||rawMP<=0D)return baseline;
         for(var l:Lane.values()){
             var i=storage.getSkill(l.id).orElse(null);
-            if(i==null||!l.id.equals(i.getSkillId())||i.getSkill().getClass()!=l.type||!(i.getSkill() instanceof Hook))continue;
+            if(!l.enabled()||i==null||!l.id.equals(i.getSkillId())||!i.getSkill().getClass().getName().equals(l.type)
+                ||!(i.getSkill() instanceof Hook))continue;
             var f=new Lease(s.call,storage,l,i,aura,mp,baseline,rawMP);
             if(!vacant(f))continue;
             boolean accepted=false;double ag=Double.NaN,mg=Double.NaN;
             try{
                 if(ExtraToggles.change(a,storage,i,true,()->{
                     if(!vacant(f)||aura.getValue()!=baseline||mp.getValue()!=rawMP)return false;
-                    f.armed=true;OWNED.set(f);return true;
-                })&&f.ownsBoth()&&sameSlot(f)&&i.isToggled()&&eligible(s.call)){
+                    f.armed=true;OWNED.set(f);
+                    if(l==Lane.JIN){JIN_FLAGS.put(i,f);f.jinWrite=1;}
+                    return true;
+                })&&f.ownsBoth()&&sameSlot(f)&&i.isToggled()&&eligible(s.call)
+                    &&(l!=Lane.JIN||f.jinBit&&!f.jinForeign)){
                     // The native modifier callbacks set the values; read the vanilla
                     // stat algorithm (including clamps), never add a synthetic bonus.
                     ag=stock.getAsDouble();mg=a.getAttributeValue(TensuraAttributes.MAGICULE_GAIN);
                     accepted=Double.isFinite(ag)&&ag>=baseline&&Double.isFinite(mg)&&mg>=rawMP
-                        &&(ag>baseline||mg>rawMP);
+                        &&(l!=Lane.JIN?ag>baseline||mg>rawMP:positiveNativePair(f,ag,mg));
                 }
             }catch(RuntimeException|LinkageError rejected){accepted=false;}
             finally{
                 if(f.armed&&!close(f))accepted=false;
             }
-            if(accepted&&sameSlot(f)&&!i.isToggled()&&f.aura.getModifier(l.id)==null&&f.mp.getModifier(l.id)==null
+            if(accepted&&(l!=Lane.JIN||!f.jinForeign&&positiveNativePair(f,ag,mg))&&sameSlot(f)&&!i.isToggled()&&f.aura.getModifier(l.id)==null&&f.mp.getModifier(l.id)==null
                 &&f.aura.getValue()==baseline&&f.mp.getValue()==rawMP&&eligible(s.call)&&CREDITED.add(s.call.t)){
                 s.rawMP=rawMP;s.mp=mg;s.ready=true;return ag;
             }
@@ -186,20 +223,66 @@ public final class ScopedDeathGain {
         }
         return baseline;
     }
+    // For Jinchuriki require that BOTH authored gains survive the exact per-kill gamerule caps;
+    // this is a proof/guard only. DeathHandler alone adds the real computed points to the maxima.
+    private record Limits(IExistence ep,Alignment alignment,AttributeInstance aura,AttributeInstance mp,
+                          double apBase,double mpBase,int apCap,int mpCap){
+        static Limits capture(Mob a){
+            var ep=TensuraStorages.getExistenceFrom(a);
+            var aura=a.getAttribute(TensuraAttributes.MAX_AURA);var mp=a.getAttribute(TensuraAttributes.MAX_MAGICULE);
+            if(!(a.level() instanceof ServerLevel w)||ep==null||ep.getAlignment()==null||aura==null||mp==null)return null;
+            return new Limits(ep,ep.getAlignment(),aura,mp,aura.getBaseValue(),mp.getBaseValue(),
+                w.getGameRules().getInt(TensuraGameRules.MAX_AP_GAIN),w.getGameRules().getInt(TensuraGameRules.MAX_MP_GAIN));
+        }
+        boolean same(Mob a){
+            return a.level() instanceof ServerLevel w&&TensuraStorages.getExistenceFrom(a)==ep&&ep.getAlignment()==alignment
+                &&a.getAttribute(TensuraAttributes.MAX_AURA)==aura&&a.getAttribute(TensuraAttributes.MAX_MAGICULE)==mp
+                &&aura.getBaseValue()==apBase&&mp.getBaseValue()==mpBase
+                &&w.getGameRules().getInt(TensuraGameRules.MAX_AP_GAIN)==apCap
+                &&w.getGameRules().getInt(TensuraGameRules.MAX_MP_GAIN)==mpCap;
+        }
+    }
+    private static boolean positiveNativePair(Lease f,double aura,double mp){
+        var b=f.limits;
+        return b!=null&&b.same(f.call.a)&&aura>f.rawAura&&mp>f.rawMP
+            &&improving(f.call.award,f.rawAura,aura,b.alignment.getAuraGainMultiplier(),b.apBase,b.apCap)
+            &&improving(f.call.award,f.rawMP,mp,b.alignment.getMagiculeGainMultiplier(),b.mpBase,b.mpCap);
+    }
+    private static boolean improving(double points,double baseline,double observed,double alignment,double base,double cap){
+        if(!Double.isFinite(alignment)||alignment<=0D||!Double.isFinite(base)||base<0D||cap<=0D)return false;
+        double ordinary=base+Math.min(cap,points*baseline/100D*alignment);
+        double genuine=base+Math.min(cap,points*observed/100D*alignment);
+        return Double.isFinite(ordinary)&&Double.isFinite(genuine)&&genuine>ordinary;
+    }
+    private static boolean ownsJinchurikiBit(Lease f){
+        return f.lane==Lane.JIN&&JIN_FLAGS.get(f.skill)==f&&f.jinBit&&!f.jinForeign
+            &&sameSlot(f)&&f.skill.isToggled();
+    }
+    private static void closeJinchuriki(Lease f){
+        if(!ownsJinchurikiBit(f))return;
+        if(!ExtraToggles.change(f.call.a,f.storage,f.skill,false,()->{
+            if(!ownsJinchurikiBit(f))return false;
+            f.jinWrite=2;return true;
+        })&&ownsJinchurikiBit(f)){
+            // Veto preserves all external state; roll back only a still-proven borrowed bit.
+            f.jinWrite=2;f.skill.setToggled(false);f.storage.checkAndMarkDirty(f.skill);
+        }
+    }
     private static boolean close(Lease f){
         try{
             f.closing=true;
-            if(sameSlot(f)&&f.skill.isToggled()){
+            if(f.lane==Lane.JIN)closeJinchuriki(f);
+            else if(sameSlot(f)&&f.skill.isToggled()){
                 f.skill.setToggled(false);f.skill.onToggleOff(f.call.a);f.storage.checkAndMarkDirty(f.skill);
             }
             return true;
         }catch(RuntimeException|LinkageError rejected){return false;}
         finally{
             try{
-                if(f.auraMod!=null&&f.aura.getModifier(f.lane.id)==f.auraMod)f.aura.removeModifier(f.lane.id);
+                if(ownsModifier(f.aura,f.lane.id,f.auraMod,f.auraOff))f.aura.removeModifier(f.lane.id);
             }finally{
-                try{if(f.mpMod!=null&&f.mp.getModifier(f.lane.id)==f.mpMod)f.mp.removeModifier(f.lane.id);}
-                finally{OWNED.remove();}
+                try{if(ownsModifier(f.mp,f.lane.id,f.mpMod,f.mpOff))f.mp.removeModifier(f.lane.id);}
+                finally{if(f.lane==Lane.JIN)JIN_FLAGS.remove(f.skill,f);OWNED.remove();}
             }
         }
     }
@@ -220,6 +303,60 @@ public final class ScopedDeathGain {
         if(!f.closing||!f.lane.id.equals(id))return false;
         var our=stat==f.aura?f.auraMod:stat==f.mp?f.mpMod:null;
         return our!=null&&stat.getModifier(id)==our&&stock.getAsBoolean();
+    }
+    public static void jinWrite(ManasSkillInstance i,boolean on,boolean setter,Runnable stock){
+        var f=JIN_FLAGS.get(i);
+        if(f==null){stock.run();return;}
+        if(setter&&OWNED.get()==f&&!f.jinForeign&&f.jinWrite==(on?1:2)){
+            f.jinWrite=0;
+            if(on&&!i.isToggled()){
+                f.jinBit=true;stock.run();return;
+            }
+            if(!on&&f.jinBit&&i.isToggled()){
+                stock.run();f.jinBit=false;f.jinOff=true;return;
+            }
+        }
+        f.jinForeign=true;f.jinBit=false;stock.run();
+    }
+    public static boolean jinSaveBit(ManasSkillInstance i,String key,boolean raw){
+        var f=JIN_FLAGS.get(i);
+        return raw&&(f==null||!f.jinBit||f.jinForeign||!"Toggled".equals(key));
+    }
+    public static void jinOffAdd(LivingEntity actor,ManasSkillInstance i,AttributeInstance stat,AttributeModifier mod,Runnable stock){
+        var f=OWNED.get();
+        if(f==null||f.lane!=Lane.JIN||f.call.a!=actor||f.skill!=i){stock.run();return;}
+        if(!f.closing||!f.jinOff||f.jinForeign||i.isToggled()||!sameSlot(f)||mod==null||!f.lane.id.equals(mod.id())
+            ||mod.amount()!=f.expected||mod.operation()!=AttributeModifier.Operation.ADD_VALUE)return;
+        // Mysticism 2.2.1 OFF replaces, rather than removes, its own two gain keys.
+        // Accept only a replacement of our exact ON object, then retire the exact OFF result.
+        var prior=stat==f.aura?f.auraMod:stat==f.mp?f.mpMod:null;
+        if(prior==null||stat.getModifier(f.lane.id)!=prior)return;
+        if(stat==f.aura)f.auraOff=mod;else f.mpOff=mod;
+        stock.run();
+    }
+    public static ListTag jinSaveAttrs(LivingEntity a,ListTag list){
+        Lease f=null;
+        synchronized(JIN_FLAGS){for(var live:JIN_FLAGS.values())if(live.call.a==a){f=live;break;}}
+        if(f==null)return list;
+        clipSaved(list,TensuraAttributes.AURA_GAIN,f.aura,f.auraMod,f.lane.id);
+        clipSaved(list,TensuraAttributes.AURA_GAIN,f.aura,f.auraOff,f.lane.id);
+        clipSaved(list,TensuraAttributes.MAGICULE_GAIN,f.mp,f.mpMod,f.lane.id);
+        clipSaved(list,TensuraAttributes.MAGICULE_GAIN,f.mp,f.mpOff,f.lane.id);
+        return list;
+    }
+    private static boolean ownsModifier(AttributeInstance at,ResourceLocation id,AttributeModifier on,AttributeModifier off){
+        var current=at.getModifier(id);return current!=null&&(current==on||current==off);
+    }
+    private static void clipSaved(ListTag list,Holder<Attribute> key,AttributeInstance at,AttributeModifier mod,ResourceLocation id){
+        var r=key.unwrapKey().orElse(null);
+        if(r==null||mod==null||at.getModifier(id)!=mod)return;
+        var encoded=mod.save();
+        for(int n=0;n<list.size();n++){
+            var item=list.getCompound(n);
+            if(!item.getString("id").equals(r.location().toString()))continue;
+            var mods=item.getList("modifiers",Tag.TAG_COMPOUND);
+            for(int m=mods.size()-1;m>=0;m--)if(encoded.equals(mods.getCompound(m)))mods.remove(m);
+        }
     }
     private ScopedDeathGain(){}
 }

@@ -16,7 +16,9 @@ final class NativeOrigins {
             || actor instanceof OrcEntity o && o.getEvolving()>0;
     }
 
-    static ResourceLocation origin(Mob actor) {
+    static ResourceLocation origin(Mob actor) {return origin(actor,false);}
+    static ResourceLocation manualOrigin(Mob actor) {return origin(actor,true);}
+    private static ResourceLocation origin(Mob actor,boolean manual) {
         var type=BuiltInRegistries.ENTITY_TYPE.getKey(actor.getType());
         if(type==null || !"tensura".equals(type.getNamespace()) || changing(actor))return null;
         String race=switch(type.getPath()){
@@ -26,6 +28,11 @@ final class NativeOrigins {
                 ? (((LizardmanEntity)actor).isDragonewt()?"dragonewt":"lizardman") : null;
             case "orc" -> actor.getClass()==OrcEntity.class && ((OrcEntity)actor).getCurrentEvolutionState()==0
                 ? "orc" : null;
+            // Exact native actor classes and IDs corroborated by pinned NEF NativeMapping, not guessed by label.
+            case "dwarf" -> manual && actor.getClass()==io.github.manasmods.tensura.entity.human.DwarfEntity.class?type.getPath():null;
+            case "slime" -> manual && actor.getClass()==SlimeEntity.class?type.getPath():null;
+            case "metal_slime" -> manual && actor.getClass()==MetalSlimeEntity.class?type.getPath():null;
+            case "orc_lord" -> manual && actor.getClass()==OrcLordEntity.class?type.getPath():null;
             case "lesser_daemon" -> actor.getClass()==LesserDaemonEntity.class ? type.getPath() : null;
             case "greater_daemon" -> actor.getClass()==GreaterDaemonEntity.class ? type.getPath() : null;
             case "arch_daemon" -> actor.getClass()==ArchDaemonEntity.class ? type.getPath() : null;
@@ -36,7 +43,11 @@ final class NativeOrigins {
 
     static boolean bind(Mob actor,Races storage) {
         var expected=origin(actor);
-        if(!Settings.origins || expected==null || actor.tickCount<200 || storage.hasHeldAbility()
+        return Settings.origins && bindCurrentForm(actor,storage,expected);
+    }
+
+    static boolean bindCurrentForm(Mob actor,Races storage,ResourceLocation expected) {
+        if(expected==null || actor.tickCount<200 || storage.hasHeldAbility()
                 || storage.getRace().isPresent() || !Combat.ordinaryMovementMob(actor)
                 || StockCastOwnership.blocksAci(actor))return false;
         var data=TensuraStorages.getExistenceFrom(actor);
@@ -55,7 +66,7 @@ final class NativeOrigins {
         }
         var race=RaceAPI.getRaceRegistry().get(expected);
         if(!BranchProfiles.permits(race) || !expected.equals(race.getRegistryName())
-                || storage.getRace().isPresent() || !expected.equals(origin(actor)))return false;
+                || storage.getRace().isPresent() || !expected.equals(manualOrigin(actor)))return false;
         return ProgressionIntegrity.mutate(actor,storage,null,expected,before,()->storage.setRace(expected,false));
     }
 }

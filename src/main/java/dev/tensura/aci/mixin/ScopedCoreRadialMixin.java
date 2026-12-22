@@ -17,8 +17,8 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.injection.At;
 
 @Pseudo @Mixin(targets={ScopedCoreRadial.PREFIX+"spiritual.wind.AerialBladeMagic",
-    ScopedCoreRadial.PREFIX+"spiritual.light.SolarFlareMagic",ScopedCoreRadial.PREFIX+"aspectual.illusion.ConfusionMagic"},remap=false)
-public abstract class ScopedCoreRadialMixin {
+    ScopedCoreRadial.PREFIX+"spiritual.light.SolarFlareMagic",ScopedCoreRadial.PREFIX+"aspectual.illusion.ConfusionMagic",ScopedCoreRadial.PREFIX+"spiritual.darkness.DarknessMagic"},remap=false)
+public abstract class ScopedCoreRadialMixin implements ScopedCoreRadial.DarkRelease {
     @WrapOperation(method="onRelease",at=@At(value="INVOKE",
         target="Lio/github/manasmods/tensura/util/EnergyHelper;isOutOfEnergy(Lnet/minecraft/world/entity/LivingEntity;Lio/github/manasmods/manascore/skill/api/ManasSkillInstance;I)Z"))
     private boolean aci$pay(LivingEntity a,ManasSkillInstance i,int m,Operation<Boolean> stock){
