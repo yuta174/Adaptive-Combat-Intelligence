@@ -25,13 +25,16 @@ final class StockCastOwnership {
     private static final String NIGHTMARE_DIGEST="46b7164fdbbc01e3261d85f8fd967133ae0f9ac3aa4bb1e479c797ae85db0fd0";
     private static final ResourceLocation SENTIENT=ResourceLocation.fromNamespaceAndPath("nightmareutils","sentient");
     private static final ResourceLocation SENTIENT_DISINTEGRATE=ResourceLocation.fromNamespaceAndPath("nightmareutils","sentientdisintegrate");
-    private record Stock(boolean utilityPinned,boolean raphaelPinned,Method config,Field enabled,Method isSentient) {}
+    private record Stock(boolean utilityPresent, boolean utilityPinned, boolean raphaelPinned,
+                         Method config, Field enabled, Method isSentient, Method isSentientDisintegrate) {}
 
     private static final class Resolved {
         private static final Stock STOCK=resolve();
         private static Stock resolve() {
-            if(!ModList.get().isLoaded("nightmareutils")||!digest("nightmareutils",UTILS_DIGEST))
-                return new Stock(false,false,null,null,null);
+            if(!ModList.get().isLoaded("nightmareutils"))
+                return new Stock(false,false,false,null,null,null,null);
+            if(!digest("nightmareutils",UTILS_DIGEST))
+                return new Stock(true,false,false,null,null,null,null);
             boolean nightmare=NightmaresSupport.matched()&&digest("trnightmare",NIGHTMARE_DIGEST);
             try {
                 var loader=StockCastOwnership.class.getClassLoader();
@@ -40,10 +43,12 @@ final class StockCastOwnership {
                 var config=api.getMethod("autocastConfig");
                 var enabled=config.getReturnType().getField("enabled");
                 var has=sentient.getMethod("hasSentient",LivingEntity.class);
-                if(enabled.getType()==boolean.class&&has.getReturnType()==boolean.class)
-                    return new Stock(true,nightmare,config,enabled,has);
+                var disintegrate=sentient.getMethod("hasSentientDisintegrate",LivingEntity.class);
+                if(enabled.getType()==boolean.class&&has.getReturnType()==boolean.class
+                        &&disintegrate.getReturnType()==boolean.class)
+                    return new Stock(true,true,nightmare,config,enabled,has,disintegrate);
             }catch(ReflectiveOperationException|RuntimeException|LinkageError ex){/* No added casting if the pinned provider cannot be read. */}
-            return new Stock(true,nightmare,null,null,null);
+            return new Stock(true,true,nightmare,null,null,null,null);
         }
         private static boolean digest(String mod,String hash){
             try{return ModList.get().isLoaded(mod)&&NightmareDiscovery.hasDigest(mod,hash);}
@@ -51,16 +56,21 @@ final class StockCastOwnership {
         }
     }
 
+    static boolean pinnedPair() {
+        return Resolved.STOCK.utilityPinned() && Resolved.STOCK.raphaelPinned() && Resolved.STOCK.config()!=null;
+    }
     static boolean reserved(Mob actor) {
         var stock=Resolved.STOCK;
-        if(!stock.utilityPinned())return false; // No change to existing fallback behavior on other manifests.
-        if(stock.config()==null)return true;
+        if(!stock.utilityPresent())return false;
+        if(!stock.utilityPinned() || stock.config()==null)return true;
         try {
+            // Sentient can toggle native combat skills independently of the autocast config.
+            if(!Boolean.FALSE.equals(stock.isSentient().invoke(null,actor))
+                    || !Boolean.FALSE.equals(stock.isSentientDisintegrate().invoke(null,actor)))return true;
             var config=stock.config().invoke(null);
             if(config==null)return true;
-            if(!stock.enabled().getBoolean(config))return false;
-            if(stock.raphaelPinned()&&actor.getPersistentData().getBoolean("ego_body"))return true;
-            return !Boolean.FALSE.equals(stock.isSentient().invoke(null,actor));
+            return stock.enabled().getBoolean(config) && stock.raphaelPinned()
+                && actor.getPersistentData().getBoolean("ego_body");
         }catch(ReflectiveOperationException|RuntimeException|LinkageError ex){return true;}
     }
     // The provider can still start a native cast after the live marker clears.

@@ -63,15 +63,15 @@ public abstract class NightmaresMiasmaFieldMixin {
     private static boolean aci$hit(LivingEntity target,DamageSource source,float damage,Operation<Boolean> call,
                                    @Share("aci$field") LocalRef<NightmaresQueuedFields.Commit> current){
         var c=current.get();
-        return c==null?call.call(target,source,damage):c.damage(target,source,()->call.call(target,source,damage));
+        return c==null?call.call(target,source,damage):c.damage(target,source,damage,()->call.call(target,source,damage));
     }
     @WrapOperation(method="tickFields",at=@At(value="INVOKE",target="Lnet/minecraft/world/entity/LivingEntity;addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z"))
     private static boolean aci$status(LivingEntity target,MobEffectInstance status,Entity caster,Operation<Boolean> call,
                                       @Share("aci$field") LocalRef<NightmaresQueuedFields.Commit> current){
         var c=current.get();
         if(c==null)return call.call(target,status,caster);
-        if(!(caster instanceof LivingEntity living)||!c.status(target,status,living))return false;
-        boolean changed=call.call(target,status,caster);
+        if(!(caster instanceof LivingEntity living))return false;
+        boolean changed=c.statusWrite(target,status,living,()->call.call(target,status,caster));
         if(changed)c.credit();
         return changed;
     }
@@ -82,16 +82,22 @@ public abstract class NightmaresMiasmaFieldMixin {
         if(c==null)call.call(target,caster);
         else c.poison(target,caster,()->call.call(target,caster));
     }
-    // Kind 2 terrain-like / equipment effects never inherit a marked kind 0/1 lane.
+    // Native kind 2 operations only pass for the separately admitted Acid Rain record.
     @WrapOperation(method="tickFields",at=@At(value="INVOKE",target="Lcom/github/hvnbael/trnightmare/ability/magic/water/poison/PoisonMagic;corrode(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;)V"))
     private static void aci$unmarkedCorrosion(LivingEntity target,LivingEntity caster,Operation<Void> call,
                                              @Share("aci$field") LocalRef<NightmaresQueuedFields.Commit> current){
-        if(current.get()==null)call.call(target,caster);
+        var c=current.get();
+        if(c==null)call.call(target,caster);else c.corrode(target,caster,()->call.call(target,caster));
+    }
+    @WrapOperation(method="corrode",require=1,at=@At(value="INVOKE",target="Lnet/minecraft/world/entity/LivingEntity;addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z"))
+    private static boolean aci$nativeAcidEffect(LivingEntity target,MobEffectInstance effect,Entity caster,Operation<Boolean> call){
+        return NightmaresQueuedFields.nativeAcidEffect(target,effect,caster,()->call.call(target,effect,caster));
     }
     @WrapOperation(method="tickFields",at=@At(value="INVOKE",target="Lcom/github/hvnbael/trnightmare/ability/magic/earth/steel/SteelMagic;shredArmor(Lnet/minecraft/world/entity/LivingEntity;I)V"))
     private static void aci$unmarkedArmor(LivingEntity target,int amount,Operation<Void> call,
                                          @Share("aci$field") LocalRef<NightmaresQueuedFields.Commit> current){
-        if(current.get()==null)call.call(target,amount);
+        var c=current.get();
+        if(c==null)call.call(target,amount);else c.armor(target,amount,()->call.call(target,amount));
     }
     @WrapOperation(method="poison",at=@At(value="INVOKE",target="Lnet/minecraft/world/entity/LivingEntity;addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z"))
     private static boolean aci$nativePoisonEffect(LivingEntity target,MobEffectInstance effect,Entity caster,Operation<Boolean> call){

@@ -22,8 +22,13 @@ public final class Combat {
     private static final System.Logger LOG=System.getLogger("TensuraACI");
     private static final Map<Mob,State> STATES=new WeakHashMap<>();
     private static final Map<Level,DecisionBudget> BUDGETS=new WeakHashMap<>();
-    private record NativeInput(Mob actor, ManasSkillInstance skill, LivingEntity target, AciApi.Adapter adapter, UUID owner, int key, ProjectileSpells.Prepared prepared, boolean releasing) {}
+    private record NativeInput(Mob actor, ManasSkillInstance skill, LivingEntity target, AciApi.Adapter adapter, UUID owner, int key, ProjectileSpells.Prepared prepared, boolean releasing,LivingEntity defenseFoe) {}
     private static NativeInput nativeInput;
+    static boolean progressionBusy(Mob actor){
+        var state=STATES.get(actor);
+        return state!=null&&state.cast!=null||nativeInput!=null&&nativeInput.actor==actor;
+    }
+
     record DartInput(ManasSkillInstance skill,LivingEntity target,AciApi.Adapter adapter,UUID owner){}
     static DartInput activeDart(LivingEntity caster){
         var input=nativeInput;
@@ -31,7 +36,21 @@ public final class Combat {
             ?new DartInput(input.skill,input.target,input.adapter,input.owner):null;
     }
 
+    static boolean ownsMysticInput(LivingEntity actor,ManasSkillInstance i){
+        if(!(actor instanceof Mob m)||!(m.level() instanceof ServerLevel l)||!l.getServer().isSameThread())return false;
+        var s=STATES.get(m);return s!=null&&s.cast!=null&&s.cast.adapter==MysticPulse.INPUT&&s.cast.instance.get()==i;
+    }
+    static boolean holdsSpiderCarapace(Mob a,ManasSkillInstance i){
+        var s=STATES.get(a);return s!=null&&s.cast!=null&&s.cast.adapter==SpiderCarapace.INPUT&&s.cast.instance.get()==i;
+    }
     record FieldInput(Mob actor,LivingEntity target,ManasSkillInstance skill,UUID owner){}
+    record CoffinInput(Mob actor,LivingEntity foe,ManasSkillInstance skill){}
+    static CoffinInput activeCoffin(LivingEntity caster,ManasSkillInstance skill,int mode){
+        var input=nativeInput;
+        return input!=null&&input.releasing&&input.adapter==NativeRestraint.COFFIN
+            &&input.actor==caster&&input.skill==skill&&mode==0
+            ?new CoffinInput(input.actor,input.defenseFoe,input.skill):null;
+    }
     static FieldInput activeField(LivingEntity caster,ManasSkillInstance skill,int mode){
         var input=nativeInput;
         return input!=null&&input.releasing&&input.actor==caster&&input.skill==skill
@@ -97,13 +116,29 @@ public final class Combat {
         if (input.skill != skill || input.adapter.mode() != mode
                 || SkillAPI.getSkillsFrom(actor).getSkill(skill.getSkillId()).orElse(null) != skill
                 || !Objects.equals(input.owner, owner(actor)) || !Settings.enabled
-                || !eligibleEntity(input.actor) || !mobile(input.actor)
+                || !castEntity(input.actor,input.adapter) || !mobile(input.actor)
                 || !TensuraStorages.getAbilityFrom(actor).isAbilityInActivePreset(key, skill.getSkill(), mode)
                 || !valid(input.actor, input.target, input.adapter.role())
+                || (input.adapter instanceof HybridForms||input.adapter instanceof ScopedDualDragonForms||input.adapter instanceof ScopedNightmareHybrids||input.adapter==ScopedCoreClouds.ANTI_SHOCK) && (input.defenseFoe==null||input.actor.getTarget()!=input.defenseFoe)
+                || input.adapter==NativeRestraint.COFFIN && (input.defenseFoe==null||GrimoireCoffin.threat(input.actor)!=input.defenseFoe)
                 || !ready(input.actor, skill, input.adapter)
                 || !affordable(input.actor, input.target, skill, input.adapter)
                 || !aimCheck(input.actor, input.target, skill, input.adapter)
                 || !ProjectileSpells.checkPreparation(input.actor, skill, input.prepared, input.releasing)) throw new InputDeclined();
+    }
+
+    /** Audited opt-ins whose native handlers advertise a cost but do not collect it. */
+    public static void debitScopedInput(ManasSkillInstance skill,LivingEntity actor,int key,int mode,boolean releasing) {
+        var input=nativeInput;
+        if(input==null||input.actor!=actor||input.key!=key)return;
+        if(input.adapter instanceof ScopedAscensionHalo){
+            if(releasing||input.releasing||input.skill!=skill||input.adapter.mode()!=mode
+                ||!ScopedAscensionHalo.pay(input.actor,skill,key,mode))throw new InputDeclined();
+            return;
+        }
+        if(!(releasing?AntidoteCast.routed(input.adapter):AscensionLight.routed(input.adapter)))return;
+        if(input.releasing!=releasing||input.skill!=skill||input.adapter.mode()!=mode
+                ||io.github.manasmods.tensura.util.EnergyHelper.isOutOfEnergy(actor,skill,mode))throw new InputDeclined();
     }
 
     /** Used only at audited native effect sites; ordinary player and mod casts are unchanged. */
@@ -138,6 +173,18 @@ public final class Combat {
                 || !NativeOwnership.singleOwnerLane(actor,target,owner(actor))) return false;
         var storage = SkillAPI.getSkillsFrom(actor);
         return storage != null && storage.getSkill(id).orElse(null)==learned;
+    }
+
+    // getLastDamageSource can expire before native casting completes. Only the
+    // admitted hold may continue on the original opponent without a fresh hit.
+    static boolean wardThreat(Mob actor, LivingEntity foe, ReactiveWard ward, ManasSkillInstance skill,
+                              net.minecraft.world.damagesource.DamageSource hit) {
+        State state=STATES.get(actor);
+        if (state==null || !foe.getUUID().equals(state.opponent)) return false;
+        if (state.cast!=null)
+            return state.cast.adapter()==ward && state.cast.instance().get()==skill;
+        int age=actor.tickCount-actor.getLastHurtByMobTimestamp();
+        return hit!=null && actor.getLastHurtByMob()==foe && age>=0 && age<=40;
     }
 
     static LivingEntity currentHostile(Mob actor) {
@@ -182,6 +229,7 @@ public final class Combat {
             &&abilities!=null&&abilities.isAbilityInActivePreset(key,skill.getSkill(),0)&&NativeOwnership.singleOwnerLane(input.actor,input.target,input.owner);
     }
 
+    static boolean aciBatDrain(LivingEntity e,ManasSkillInstance i){var n=nativeInput;return n!=null&&n.actor==e&&n.skill==i&&n.adapter==GiantBatDrain.INPUT&&!n.releasing;}
     static boolean authorizesDirectPress(Mob actor,LivingEntity target,ManasSkillInstance skill,int mode) {
         return authorizesDirectInput(actor,target,skill,mode,true);
     }
@@ -217,7 +265,7 @@ public final class Combat {
         delayedOutcome(actor,target,id,effective,"direct");
     }
 
-    private static final class InputDeclined extends RuntimeException {
+    static final class InputDeclined extends RuntimeException {
         InputDeclined() { super(null, null, false, false); }
     }
 
@@ -232,16 +280,224 @@ public final class Combat {
         }
     }
     private static boolean press(SkillStorage storage, Mob actor, Choice choice, NativeSlot slot, ProjectileSpells.Prepared prepared, LivingEntity enemy) {
-        if (nativeInput != null) return false;
-        nativeInput = new NativeInput(actor, choice.skill, choice.target, choice.adapter, owner(actor), slot.index(), prepared, false);
+        if (nativeInput != null || StockCastOwnership.blocksAci(actor)) return false;
+        nativeInput = new NativeInput(actor, choice.skill, choice.target, choice.adapter, owner(actor), slot.index(), prepared, false,(choice.adapter==NativeRestraint.COFFIN||choice.adapter==ScopedCoreClouds.ANTI_SHOCK||choice.adapter instanceof ScopedDualDragonForms||choice.adapter instanceof ScopedNightmareHybrids||choice.adapter instanceof HybridForms)?enemy:null);
         try {
             return slot.perform(actor, choice.skill, choice.adapter.mode(), () -> {
                 java.util.function.BooleanSupplier nativePress =
-                    () -> storage.startHoldSkill(choice.skill, slot.index(), choice.adapter.mode());
+                    () -> !StockCastOwnership.blocksAci(actor)
+                        && storage.startHoldSkill(choice.skill, slot.index(), choice.adapter.mode());
+                if(OriginsHeldFields.heroInput(choice.adapter))return slot.temporary()&&ScopedHeroHakiInput.dispatch(actor,
+                    choice.target,storage,choice.skill,slot.index(),choice.adapter.mode(),nativePress);
+                if(choice.adapter==ScopedCoreCube.INPUT){
+                    if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                    boolean admitted=false;
+                    try{admitted=ScopedCoreCube.press(actor,choice.target,choice.skill,slot.index(),nativePress);return admitted;}
+                    finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
+                }
+                if(choice.adapter==ScopedThunderOrb.INPUT){
+                    if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                    boolean admitted=false;
+                    try{admitted=ScopedThunderOrb.press(actor,choice.target,choice.skill,slot.index(),nativePress);return admitted;}
+                    finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
+                }
+                if(choice.adapter instanceof ScopedChargeLances){
+                    if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                    boolean admitted=false;
+                    try{admitted=ScopedChargeLances.press(actor,choice.target,choice.skill,slot.index(),nativePress);return admitted;}
+                    finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
+                }
+                if(choice.adapter instanceof ScopedBlizzardFields){
+                    if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                    boolean admitted=false;
+                    try{admitted=ScopedBlizzardFields.press(actor,choice.target,choice.skill,slot.index(),nativePress);return admitted;}
+                    finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
+                }
+                if(choice.adapter instanceof ScopedFlameJails){
+                    if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                    boolean admitted=false;
+                    try{admitted=ScopedFlameJails.press(actor,choice.target,choice.skill,slot.index(),nativePress);return admitted;}
+                    finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
+                }
+                if(choice.adapter instanceof ScopedAspectualJails){
+                    if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                    boolean admitted=false;
+                    try{admitted=ScopedAspectualJails.press(actor,choice.target,choice.skill,slot.index(),nativePress);return admitted;}
+                    finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
+                }
+                if((choice.adapter instanceof ScopedLavaAssault||choice.adapter==ScopedChantedSteel.INPUT&&ScopedChantedSteel.logsKey(choice.skill))
+                    &&(!slot.temporary()||!storage.getHeldSkills().isEmpty()||!(choice.adapter instanceof ScopedLavaAssault?ScopedLavaAssault.ready(actor,choice.target,choice.skill):ScopedChantedSteel.logsReady(actor,choice.target,choice.skill))))return false;
+                if(choice.adapter==ScopedChargedFlight.INPUT&&(!slot.temporary()||!storage.getHeldSkills().isEmpty()
+                    ||!ScopedChargedFlight.INPUT.eligible(actor,choice.target,choice.skill)))return false;
+                if(choice.adapter instanceof ScopedCoreFlight r){
+                    if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                    try{return ScopedCoreFlight.pulse(r,actor,choice.target,choice.skill,slot.index(),storage,nativePress,
+                        ()->storage.handleSkillRelease(choice.skill,slot.index(),0,true));}
+                    finally{clearDeclinedHold(storage,actor,choice,slot);}
+                }
                 if (prepared == null) {
+                    if(choice.adapter.projectile()&&ScopedCutShots.pressed(choice.skill)){
+                        if(!storage.getHeldSkills().isEmpty()||ScopedCutShots.echo(choice.skill)&&!slot.temporary())return false;
+                        try{return ScopedCutShots.fire(actor,choice.target,choice.skill,slot.index(),()->nativePress.getAsBoolean());}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter.projectile()&&ScopedCutShots.cannon(choice.skill)){
+                        if(!storage.getHeldSkills().isEmpty())return false;
+                        boolean ok=false;
+                        try{ok=ScopedCutShots.beginCharge(actor,choice.target,choice.skill,slot.index(),nativePress);return ok;}
+                        finally{if(!ok)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ChefSelfHeal.INVIGORATE){
+                        if(!storage.getHeldSkills().isEmpty()||!choice.adapter.eligible(actor,actor,choice.skill))return false;
+                        try{return nativePress.getAsBoolean();}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedSlothRest.INPUT){
+                        if(choice.target!=actor||!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedSlothRest.press(actor,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedMysticCounter.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedMysticCounter.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedMysticFixation.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedMysticFixation.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedHazyPetals){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty()||!ScopedHazyPetals.aim(actor,choice.target,choice.skill))return false;
+                        boolean held=false;
+                        try{held=nativePress.getAsBoolean();return held;}
+                        finally{if(!held)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedNativeBladeDashes r){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedNativeBladeDashes.press(r,actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedCoreThunder.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        boolean armed=false;try{armed=ScopedCoreThunder.press(actor,choice.target,choice.skill,slot.index(),nativePress);return armed;}
+                        finally{if(!armed)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedCoreMusician r){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return r.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedNativeShields){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty()||!ScopedNativeShields.aim(actor,choice.target,choice.skill))return false;
+                        boolean held=false;
+                        try{held=nativePress.getAsBoolean();return held;}
+                        finally{if(!held)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedCometAzur.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty()||!ScopedCometAzur.aim(actor,choice.target,choice.skill))return false;
+                        boolean held=false;
+                        try{held=nativePress.getAsBoolean();return held;}
+                        finally{if(!held)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedBloodTechniques r&&r.deferred()){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        boolean started=false;
+                        try{started=ScopedBloodTechniques.preparedPress(actor,choice.target,choice.skill,slot.index(),nativePress);return started;}
+                        finally{if(!started)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==DemonChannels.INPUT&&DemonChannels.isGok(choice.skill)){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        boolean started=false;
+                        try{started=DemonChannels.gokPress(actor,choice.target,choice.skill,slot.index(),nativePress);return started;}
+                        finally{if(!started)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedNativeLightVolley.SOLAR){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        boolean started=false;
+                        try{started=ScopedNativeLightVolley.press(actor,choice.target,choice.skill,slot.index(),nativePress);return started;}
+                        finally{if(!started)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedCoreSpikes){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        boolean ok=false;try{ok=ScopedCoreSpikes.press(actor,choice.target,choice.skill,slot.index(),nativePress);return ok;}
+                        finally{if(!ok)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedGraceZones g){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty()||!g.aim(actor,choice.target,choice.skill))return false;
+                        if(g==ScopedGraceZones.HELIOS){
+                            boolean started=false;
+                            try{started=nativePress.getAsBoolean();return started;}
+                            finally{if(!started)clearDeclinedHold(storage,actor,choice,slot);}
+                        }
+                        try{return ScopedGraceZones.cast(g,actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedGracePulses g){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedGracePulses.press(g,actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedAscensionHalo){
+                        if(!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedAscensionHalo.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedCoreClouds.DUST){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedCoreClouds.pressDust(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedSoulPatience.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedSoulPatience.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==XzsHeatBlade.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return XzsHeatBlade.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==XzsIceHail.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return XzsIceHail.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==XzsSovereignRays.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return XzsSovereignRays.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==StarlightCones.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return StarlightCones.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==OriginsSpiritCoat.INPUT){
+                        if(!storage.getHeldSkills().isEmpty()||!OriginsSpiritCoat.ready(actor,choice.skill))return false;
+                        try{return nativePress.getAsBoolean();}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if (choice.adapter==BatSonicPress.INPUT){
+                        if(!storage.getHeldSkills().isEmpty())return false;
+                        try{return BatSonicPress.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);} // Press-only: native bookkeeping hold is not a second action.
+                    }
+                    if (choice.adapter==WingedCatBlink.INPUT) return WingedCatBlink.press(actor,choice.target,choice.skill,nativePress);
+                    if(HydraulicCast.routed(choice.adapter)&&actor instanceof net.minecraft.world.entity.animal.Dolphin){
+                        boolean ok=false;try{ok=HydraulicCast.pressDolphin(actor,choice.target,choice.skill,slot.index(),nativePress);return ok;}finally{if(!ok)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==WaterOrb.INPUT){
+                        boolean ok=false;try{ok=WaterOrb.press(actor,choice.target,choice.skill,slot.index(),nativePress);return ok;}finally{if(!ok)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==SlimeDigestion.INPUT){
+                        boolean ok=false;
+                        try{ok=SlimeDigestion.press(actor,choice.skill,slot.index(),nativePress);return ok;}
+                        finally{if(!ok)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
                     if(FlameBreathChannel.tracked(choice.adapter)){
                         boolean admitted=false;
-                        try{admitted=FlameBreathChannel.press(actor,choice.skill,slot.index(),nativePress);return admitted;}
+                        try{admitted=FlameBreathChannel.press(actor,choice.target,choice.skill,slot.index(),nativePress);return admitted;}
                         finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
                     }
                     if (choice.adapter.projectile() && choice.adapter.pressed() && ProjectileSpells.commonBlade(choice.skill)){
@@ -249,13 +505,25 @@ public final class Combat {
                         try{admitted=ProjectileSpells.press(actor,choice.target,choice.skill,slot.index(),choice.adapter.mode(),nativePress);return admitted;}
                         finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
                     }
-                    if (DirectVoiceCannon.tracked(choice.adapter))
-                        return DirectVoiceCannon.press(actor,choice.target,choice.skill,nativePress);
+                    if (DirectVoiceCannon.tracked(choice.adapter)){
+                        if(!DirectVoiceCannon.stockOwns(actor,choice.skill))return DirectVoiceCannon.press(actor,choice.target,choice.skill,nativePress);
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return DirectVoiceCannon.press(actor,choice.target,choice.skill,nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
                     if (DirectCoercion.tracked(choice.adapter))
                         return DirectCoercion.press(actor,choice.target,choice.skill,nativePress);
-                    if (GravitySelf.tracked(choice.adapter))
-                        return GravitySelf.press(actor,choice.target,enemy,choice.skill,slot.index(),nativePress);
+                    if (GravitySelf.tracked(choice.adapter)) {
+                        boolean completed=false;
+                        try {
+                            completed=GravitySelf.press(actor,choice.target,enemy,choice.skill,slot.index(),choice.adapter==GravityStep.INPUT,nativePress);
+                            return completed;
+                        } finally {
+                            if(!completed&&choice.adapter==GravityStep.INPUT)clearDeclinedHold(storage,actor,choice,slot);
+                        }
+                    }
                     if(SnakeEyeChannel.tracked(choice.adapter)){
+                        if(SnakeEyeChannel.pinnedSkill(choice.skill)&&(!slot.temporary()||!storage.getHeldSkills().isEmpty()))return false;
                         boolean admitted=false;
                         try{admitted=SnakeEyeChannel.press(actor,choice.target,choice.skill,slot.index(),nativePress);return admitted;}
                         finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
@@ -264,6 +532,77 @@ public final class Combat {
                         boolean completed=false;
                         try{completed=NativeSelfEffectPress.press(actor,enemy,choice.skill,slot.index(),nativePress);return completed;}
                         finally{if(!completed)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedMerlinPress){
+                        if(!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedMerlinPress.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);} // Native press only, no second release.
+                    }
+                    if(choice.adapter instanceof ScopedLawCleanse){
+                        if(choice.target!=actor||!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedLawCleanse.press(actor,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedTimedControl){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedTimedControl.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedTennoPress){
+                        boolean admitted=false;
+                        try{admitted=ScopedTennoPress.press(actor,choice.target,choice.skill,slot.index(),nativePress);return admitted;}
+                        finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedCoreInstantMove.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedCoreInstantMove.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedForestStampede.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedForestStampede.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedOrpheusStrikes r){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return r.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(GrimoireBursts.tracked(choice.adapter)&&(GrimoireBursts.scopedDragonChant(choice.skill)||GrimoireBursts.exclusiveShadowStep(choice.skill)||GrimoireBursts.exclusiveWhiteClaw(choice.skill))){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        boolean admitted=false;
+                        try{admitted=nativePress.getAsBoolean();return admitted;}
+                        finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedLumin.INPUT&&ScopedLumin.swordRoute(choice.skill)){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        boolean admitted=false;
+                        try{admitted=nativePress.getAsBoolean();return admitted;}
+                        finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedThousandCuts.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        boolean armed=false;
+                        try{
+                            armed=ScopedThousandCuts.press(actor,choice.target,choice.skill,slot.index(),nativePress)
+                                &&storage.getHeldSkills().stream().anyMatch(h->h.matches(choice.skill.getSkill(),0,slot.index()));
+                            return armed;
+                        }finally{if(!armed){ScopedThousandCuts.finish(actor,choice.skill,0);clearDeclinedHold(storage,actor,choice,slot);}}
+                    }
+                    if(choice.adapter==ScopedNightmareCleaveBody.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedNightmareCleaveBody.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedBattlewillStrikes){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedBattlewillStrikes.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedBattlewill){
+                        boolean admitted=false;
+                        try{admitted=ScopedBattlewill.press(actor,choice.target,choice.skill,slot.index(),nativePress);return admitted;}
+                        finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
                     }
                     if(HeavySlashPress.tracked(choice.adapter)){
                         boolean admitted=false;
@@ -274,6 +613,26 @@ public final class Combat {
                         boolean admitted=false;
                         try{admitted=StickyThreadPress.press(actor,choice.target,choice.skill,slot.index(),nativePress);return admitted;}
                         finally{if(!admitted)clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedDragonLightning.INPUT){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedDragonLightning.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter==ScopedNightmareRadial.PRESENCE){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedNightmareRadial.run(ScopedNightmareRadial.PRESENCE,actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(choice.adapter instanceof ScopedCommandment c){
+                        if(!slot.temporary()||!c.eligible(actor,choice.target,choice.skill)||!storage.getHeldSkills().isEmpty())return false;
+                        try{return ScopedCommandment.press(actor,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
+                    }
+                    if(BlackLightningPress.isMysticAdapter(choice.adapter)){
+                        if(!slot.temporary()||!storage.getHeldSkills().isEmpty())return false;
+                        try{return BlackLightningPress.press(actor,choice.target,choice.skill,slot.index(),nativePress);}
+                        finally{clearDeclinedHold(storage,actor,choice,slot);}
                     }
                     if (GravityArea.tracked(choice.adapter)||StrengthPress.tracked(choice.adapter)||BlackLightningPress.tracked(choice.adapter)||HeatWavePress.tracked(choice.adapter)){
                         boolean admitted=false;
@@ -290,6 +649,8 @@ public final class Combat {
                             if(!admitted)clearDeclinedHold(storage,actor,choice,slot);
                         }
                     }
+                    if(NightmaresQueuedFields.experiment(choice.adapter)
+                        &&(!slot.temporary()||!storage.getHeldSkills().isEmpty()))return false;
                     return nativePress.getAsBoolean();
                 }
                 boolean armed = false;
@@ -308,12 +669,84 @@ public final class Combat {
     }
 
     private static boolean release(SkillStorage storage, Mob actor, ManasSkillInstance skill,
-                                LivingEntity target, AciApi.Adapter adapter, NativeSlot slot, ProjectileSpells.Prepared prepared) {
-        if (nativeInput != null) return false;
-        nativeInput = new NativeInput(actor, skill, target, adapter, owner(actor), slot.index(), prepared, true);
+                                LivingEntity target, AciApi.Adapter adapter, NativeSlot slot, ProjectileSpells.Prepared prepared,
+                                LivingEntity defenseFoe) {
+        if (nativeInput != null || StockCastOwnership.blocksAci(actor)) return false;
+        nativeInput = new NativeInput(actor, skill, target, adapter, owner(actor), slot.index(), prepared, true,defenseFoe);
         try {
             return slot.perform(actor, skill, adapter.mode(), () -> {
-                Runnable nativeRelease = () -> storage.handleSkillRelease(skill, slot.index(), adapter.mode(), true);
+                Runnable nativeRelease = () -> {
+                    if (StockCastOwnership.blocksAci(actor)) throw new InputDeclined();
+                    storage.handleSkillRelease(skill, slot.index(), adapter.mode(), true);
+                };
+                if(adapter==SlayerChannels.INPUT)return SlayerChannels.release(actor,target,skill,nativeRelease);
+                if(adapter==DragonDashes.INPUT)return DragonDashes.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==SchoolControl.INPUT)return SchoolControl.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==SchoolBursts.INPUT)return SchoolBursts.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==SchoolShots.INPUT)return SchoolShots.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedChantedSteel.INPUT)return ScopedChantedSteel.release(actor,target,skill,slot.index(),nativeRelease);
+                if(AscensionBlood.observed(adapter))return AscensionBlood.releaseObserved(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter.projectile()&&ScopedCutShots.shape(skill))
+                    return !ScopedCutShots.pressed(skill)&&ScopedCutShots.fire(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter instanceof ScopedNightmareHybrids)return slot.temporary()&&ScopedNightmareHybrids.release(actor,defenseFoe,skill,slot.index(),nativeRelease);
+                if(adapter instanceof ScopedDualDragonForms)return slot.temporary()&&ScopedDualDragonForms.release(actor,defenseFoe,skill,slot.index(),nativeRelease);
+                if(adapter instanceof ScopedHazyPetals r)return slot.temporary()&&ScopedHazyPetals.release(r,actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedNativeShields.MAGIC)return slot.temporary()&&ScopedNativeShields.deploy(ScopedNativeShields.MAGIC,actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedWindTornado.INPUT)return slot.temporary()&&ScopedWindTornado.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter instanceof ScopedCoreClouds)return slot.temporary()&&(adapter!=ScopedCoreClouds.ANTI_SHOCK
+                    ||defenseFoe!=null&&actor.getTarget()==defenseFoe)&&ScopedCoreClouds.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedTimeAccelerate.INPUT)return slot.temporary()&&ScopedTimeAccelerate.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedGraceZones.HELIOS)return slot.temporary()&&ScopedGraceZones.cast(ScopedGraceZones.HELIOS,actor,target,skill,slot.index(),()->{nativeRelease.run();return true;});
+                if(adapter==ScopedIceEagles.INPUT)return slot.temporary()&&ScopedIceEagles.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter instanceof ScopedLegacyIceDragon)return slot.temporary()&&ScopedLegacyIceDragon.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedCoreCube.INPUT)return slot.temporary()&&ScopedCoreCube.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedThunderCoat.INPUT)return slot.temporary()&&ScopedThunderCoat.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedCoreThunder.INPUT)return slot.temporary()&&ScopedCoreThunder.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter instanceof ScopedNativeCleaves)return slot.temporary()&&ScopedNativeCleaves.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedNativeLightVolley.SOLAR)return slot.temporary()&&ScopedNativeLightVolley.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter instanceof ScopedCoreSpikes)return slot.temporary()&&ScopedCoreSpikes.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter instanceof ScopedFireWalls)return ScopedFireWalls.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter instanceof ScopedCoreRadial)return ScopedCoreRadial.release(actor,target,skill,slot.index(),nativeRelease);
+                if(GrimoireBursts.tracked(adapter))return (!(GrimoireBursts.scopedDragonChant(skill)||GrimoireBursts.exclusiveShadowStep(skill)||GrimoireBursts.exclusiveWhiteClaw(skill))||slot.temporary())&&GrimoireBursts.release(actor,target,skill,slot.index(),adapter.mode(),nativeRelease);
+                if(adapter==ScopedNightmareRadial.TREMOUR)return slot.temporary()&&ScopedNightmareRadial.run(ScopedNightmareRadial.TREMOUR,actor,target,skill,slot.index(),()->{nativeRelease.run();return true;});
+                if(adapter==ScopedWoodFields.INPUT)return slot.temporary()&&ScopedWoodFields.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedRequip.INPUT)return slot.temporary()&&ScopedRequip.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedLumin.INPUT)return (!ScopedLumin.swordRoute(skill)||slot.temporary())
+                    &&ScopedLumin.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedPaper.INPUT)return ScopedPaper.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter instanceof ScopedTimeReactions)return slot.temporary()&&ScopedTimeReactions.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedTime.INPUT)return ScopedTime.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter instanceof ScopedSkySupport)return ScopedSkySupport.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedCrimsonThorns.INPUT)return slot.temporary()&&ScopedCrimsonThorns.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter instanceof ScopedBloodTechniques b)return slot.temporary()&&ScopedBloodTechniques.release(b,actor,target,skill,slot.index(),nativeRelease);
+                if(adapter instanceof ScopedLavaAssault lava)return slot.temporary()&&ScopedLavaAssault.release(lava,actor,target,skill,slot.index(),nativeRelease);
+                if(NightmaresQueuedFields.experiment(adapter))return slot.temporary()&&NightmaresQueuedFields.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedPoisonSweeps.INPUT)return ScopedPoisonSweeps.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==SchoolZones.INPUT)return SchoolZones.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedMoldings.INPUT)return ScopedMoldings.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==SlayerGravityCones.INPUT)return SlayerGravityCones.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==SlayerSteps.INPUT)return SlayerSteps.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==SlayerCoatings.INPUT)return SlayerCoatings.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedGravityGodOrbit.INPUT)return slot.temporary()&&ScopedGravityGodOrbit.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedGravitySingularity.INPUT)return slot.temporary()&&ScopedGravitySingularity.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==ScopedDevilZeroth.INPUT)return slot.temporary()&&ScopedDevilZeroth.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==SlayerZones.INPUT)return SlayerZones.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==SlayerBursts.INPUT)return SlayerBursts.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==SlayerLines.INPUT)return SlayerLines.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==SlayerSlams.INPUT)return SlayerSlams.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==SlayerRushes.INPUT)return SlayerRushes.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==SlayerHolds.INPUT)return SlayerHolds.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==DemonChannels.INPUT)return (!DemonChannels.isGok(skill)||slot.temporary())&&DemonChannels.release(actor,target,skill,slot.index(),nativeRelease);
+                if(adapter==NativeRestraint.COFFIN)return GrimoireCoffin.release(actor,defenseFoe,skill,nativeRelease);
+                if(adapter==SerpentWindRepel.INPUT)return SerpentWindRepel.release(actor,target,skill,nativeRelease);
+                if(adapter==WingedCatCover.INPUT)return WingedCatCover.release(actor,target,skill,nativeRelease);
+                if(adapter==WingedCatBlink.INPUT)return WingedCatBlink.release(actor,target,skill,nativeRelease);
+                if(adapter==SpiritStagSolarWave.INPUT)return SpiritStagSolarWave.release(actor,target,skill,nativeRelease);
+                if(adapter.projectile()&&SerpentWindBlade.lane(actor,skill))return SerpentWindBlade.release(actor,target,skill,nativeRelease);
+                if(adapter==GnomeEarthJail.INPUT)return GnomeEarthJail.release(actor,target,skill,nativeRelease);
+                if(adapter==GnomeEarthSpikes.INPUT)return GnomeEarthSpikes.release(actor,target,skill,nativeRelease);
+                if(adapter==SalamanderFireRay.INPUT)return SalamanderFireRay.release(actor,target,skill,nativeRelease);
+                if(adapter.projectile()&&ScopedAuraBullet.id(skill))return ScopedAuraBullet.release(actor,target,skill,slot.index(),prepared,nativeRelease);
                 if (NightmaresDarts.delayed(adapter)) nativeRelease.run();
                 else if (adapter.projectile()) ProjectileSpells.release(actor, target, skill, adapter.mode(), nativeRelease);
                 else if(NightmaresGeysers.delayed(adapter)) NightmaresGeysers.release(actor,target,skill,nativeRelease);
@@ -327,6 +760,9 @@ public final class Combat {
                 else if(NightmaresBlades.trackedBuff(adapter)) NightmaresBlades.release(actor,skill,nativeRelease);
                 else if(NightmaresCannons.delayed(adapter)) NightmaresCannons.release(actor,target,skill,nativeRelease);
                 else if(NightmaresFloors.delayed(adapter)) NightmaresFloors.release(actor,target,skill,nativeRelease);
+                else if(AscensionBlood.routed(adapter)) AscensionBlood.release(actor,target,skill,nativeRelease);
+                else if(adapter instanceof SlayerVolley) SlayerVolley.release(actor,target,skill,nativeRelease);
+                else if(SlayerMarks.delayed(adapter)) SlayerMarks.release(actor,target,skill,nativeRelease);
                 else if(NightmaresHammers.delayed(adapter)) NightmaresHammers.release(actor,target,skill,nativeRelease);
                 else NightmaresLances.release(actor,target,skill,adapter,nativeRelease);
                 return true;
@@ -342,14 +778,17 @@ public final class Combat {
     private static final Map<String,Optional<net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect>>> COMBO_EFFECTS=new HashMap<>();
     private static final Set<String> BOSS_NAMESPACES=Set.of("tensura_neb","trnightmare"), BOSS_PATHS=Set.of("wither","ender_dragon","charybdis","elemental_colossus","orc_disaster","ifrit","ifrit_clone","supermassive_slime");
     private static final String ADMIN_DISABLED = "tensura_aci_admin_disabled";
-    private static class State {long next=0,nextEvolution=0,lastBuff=Long.MIN_VALUE,lastSample=Long.MIN_VALUE,nextMove=0; double previousHealth=Double.NaN,recentLoss=0; Cast cast; boolean failed; Policy.Profile profile=Policy.Profile.INSTINCTIVE; UUID opponent; final Specialization specialty=new Specialization(); final SpellDiscovery discovery=new SpellDiscovery(); final Map<String,Double> memory=new HashMap<>(); final Set<ResourceLocation> logged=new HashSet<>();}
-    private record Cast(TickingSkill held,WeakReference<ManasSkillInstance> instance,ResourceLocation id,AciApi.Adapter adapter,WeakReference<LivingEntity> target,UUID owner,WeakReference<Level> level,long started,NativeSlot slot,Coordination.Reservation reservation,ProjectileSpells.Prepared prepared,SnakeEyeChannel.Channel gaze,FlameBreathChannel.Channel breath){
+    private static class State {int skillCursor;long next=0,nextEvolution=0,lastBuff=Long.MIN_VALUE,lastSample=Long.MIN_VALUE,nextMove=0; double previousHealth=Double.NaN,recentLoss=0; Cast cast; boolean failed; Policy.Profile profile=Policy.Profile.INSTINCTIVE; UUID opponent; final Specialization specialty=new Specialization(); final SpellDiscovery discovery=new SpellDiscovery(); final Map<String,Double> memory=new HashMap<>(); final Set<ResourceLocation> logged=new HashSet<>();}
+    private record Cast(TickingSkill held,WeakReference<ManasSkillInstance> instance,ResourceLocation id,AciApi.Adapter adapter,WeakReference<LivingEntity> target,UUID owner,WeakReference<Level> level,long started,NativeSlot slot,Coordination.Reservation reservation,ProjectileSpells.Prepared prepared,SnakeEyeChannel.Channel gaze,FlameBreathChannel.Channel breath,GnomeStorm.Channel storm,WeakReference<LivingEntity> defenseFoe,WeakReference<Mob> pairedCaster){
         void finish(){finish(false);}
         void finish(boolean inLeaveCallback) {
             if (prepared != null) prepared.cancel();
+            if(adapter==SlayerArms.INPUT && target.get() instanceof Mob actor) SlayerModes.end(actor);
+            if(pairedCaster!=null){Mob caster=pairedCaster.get();if(caster!=null)SlayerModes.end(caster);}
             // EntityLeaveLevelEvent can run within the section manager iterator. Revoke now,
             // but leave removal to the next breath tick or normal world unload.
             if(breath!=null)breath.stop(!inLeaveCallback);
+            if(storm!=null)storm.end(!inLeaveCallback);
             if (gaze!=null) SnakeEyeChannel.finish(gaze,target.get());
             if(reservation!=null)reservation.release();
         }
@@ -371,6 +810,10 @@ public final class Combat {
     }
     private static boolean boss(Mob e){if(RaphaelBodies.selected(e))return false;var id=BuiltInRegistries.ENTITY_TYPE.getKey(e.getType());if(id==null)return true;return e instanceof IArenaBoss||id.getPath().contains("boss")||(BOSS_NAMESPACES.contains(id.getNamespace())&&!addonMob(e))||BOSS_PATHS.contains(id.getPath())||Settings.bossTypes.contains(id.toString())||id.getNamespace().equals("tensura")&&!e.getClass().getName().startsWith("io.github.manasmods.tensura.entity.monster.");}
     static boolean ordinaryMovementMob(Mob e){return !RaphaelBodies.matches(e)&&!boss(e);}
+    private static boolean solarLane(AciApi.Adapter a){return a==SpiritStagSolarWave.INPUT||a==SpiritStagSolarBeam.INPUT;}
+    private static boolean castEntity(Mob e,AciApi.Adapter a){
+        return a==SpiritStagSolarWave.INPUT?SpiritStagSolarWave.actor(e):a==SpiritStagSolarBeam.INPUT?SpiritStagSolarBeam.actor(e):eligibleEntity(e);
+    }
     static boolean operatorDisabled(Mob e){return e.getPersistentData().getBoolean(ADMIN_DISABLED);}
     private static boolean eligibleEntity(Mob e){
         if (operatorDisabled(e) || StockCastOwnership.blocksAci(e)) return false;
@@ -445,22 +888,114 @@ public final class Combat {
         return hostileTarget(actor, target) && target == combatTarget(actor, boss(actor));
     }
 
-    private static boolean ready(Mob e,ManasSkillInstance i,AciApi.Adapter a){int m=a.mode();if(!LegacyLanes.allows(i,a)&&!VerifiedLanes.allows(e,i,a))return false;if(StrengthPress.tracked(a)&&!StrengthPress.enabled(e,i)||HeavySlashPress.tracked(a)&&!Settings.heavySlash||a.projectile()&&!ProjectileSpells.enabled(e,i) || DirectVoiceCannon.tracked(a) && !DirectVoiceCannon.pollReady(e,i) || DirectCoercion.tracked(a) && !DirectCoercion.pollReady(i) || BlackLightningPress.tracked(a) && !Settings.blackLightning || HeatWavePress.tracked(a) && !Settings.heatWave || SnakeEyeChannel.tracked(a) && !Settings.snakeEye || StickyThreadPress.tracked(a) && !Settings.stickyThread)return false;
+    private static boolean ready(Mob e,ManasSkillInstance i,AciApi.Adapter a){int m=a.mode();
+        if(a==ScopedSoulPatience.INPUT&&!ScopedSoulPatience.nativePermission(e,i))return false;
+        if(BlackLightningPress.stockOwns(e,i)||DirectCoercion.stockOwns(e,i)||(DirectVoiceCannon.stockOwns(e,i)&&(!DirectVoiceCannon.tracked(a)||!BladeTigerVoice.candidate(e,i)))
+                ||StickyThreadPress.stockOwns(e,i)||NativeAdapters.stockOwnsMagicBarrier(e,i))return false;
+        if (BlackLightningPress.tracked(a)) {
+            if (!BlackLightningPress.enabled(e,i)) return false;
+        } else if (DirectCoercion.tracked(a)) {
+            if (!DirectCoercion.pollReady(e,i)) return false;
+        } else if (!LegacyLanes.allows(i,a) && !VerifiedLanes.allows(e,i,a) && !LearnedFamilies.allows(e,i,a) && !AddonBindings.allows(e,i,a)) return false;
+        if(StrengthPress.tracked(a)&&!StrengthPress.enabled(e,i)||HeavySlashPress.tracked(a)&&!Settings.heavySlash||a.projectile()&&!ProjectileSpells.enabled(e,i) || DirectVoiceCannon.tracked(a) && !DirectVoiceCannon.pollReady(e,i) || HeatWavePress.tracked(a) && !Settings.heatWave || SnakeEyeChannel.tracked(a) && !Settings.snakeEye && !SnakeEyeChannel.pinnedSkill(i) || StickyThreadPress.tracked(a) && !Settings.stickyThread)return false;
         if(RaphaelBodies.selected(e)&&!RaphaelBodies.candidate(i,a))return false;
         var binding=AddonEntities.get(e);
         if(binding!=null && (!(a instanceof StandardCast.Profile) || a.projectile() || DirectVoiceCannon.tracked(a) || DirectCoercion.tracked(a) || BlackLightningPress.tracked(a) || HeatWavePress.tracked(a) || SnakeEyeChannel.tracked(a) || StickyThreadPress.tracked(a)
-            || (a.role()!=AciApi.Role.DAMAGE && a.role()!=AciApi.Role.HEAL)
+            || (a.role()!=AciApi.Role.DAMAGE && a.role()!=AciApi.Role.HEAL && !AddonBindings.allows(e,i,a))
             || !binding.allows(e,i.getSkillId(),m)))return false;
         if(NightmaresOgres.matches(e)&&!NightmaresOgres.ownsSkillLane(i.getSkillId()))return false;if(i.shouldRemove()||m<0||m>=i.getModes()||i.onCoolDown(m)||!i.canInteractSkill(e)||!i.canActivateSkill(e,m))return false;
+        if(a instanceof ScopedBattlewillHolds)return ScopedBattlewillHolds.candidate(e,i);
         if(!(i.getSkill() instanceof TensuraSkill s))return false;var x=TensuraStorages.getExistenceFrom(e);double mp=s.getMagiculeCost(e,i,m),ap=s.getAuraCost(e,i,m);return x!=null&&Double.isFinite(x.getMagicule())&&Double.isFinite(x.getAura())&&Double.isFinite(mp)&&Double.isFinite(ap)&&mp>=0&&ap>=0&&x.getMagicule()>=mp&&x.getAura()>=ap;}
-    private static boolean affordable(Mob e,LivingEntity t,ManasSkillInstance i,AciApi.Adapter a){if(!(i.getSkill() instanceof TensuraSkill skill))return false;var x=TensuraStorages.getExistenceFrom(e);return x!=null&&TacticalPolicy.affordable(a.estimatedMagiculeCost(e,t,i,skill.getMagiculeCost(e,i,a.mode())),skill.getAuraCost(e,i,a.mode()),x.getMagicule(),x.getAura());}
+    private static boolean affordable(Mob e,LivingEntity t,ManasSkillInstance i,AciApi.Adapter a){if(a instanceof ScopedBattlewillHolds)return ScopedBattlewillHolds.candidate(e,i);if(!(i.getSkill() instanceof TensuraSkill skill))return false;var x=TensuraStorages.getExistenceFrom(e);return x!=null&&TacticalPolicy.affordable(a.estimatedMagiculeCost(e,t,i,skill.getMagiculeCost(e,i,a.mode())),skill.getAuraCost(e,i,a.mode()),x.getMagicule(),x.getAura());}
     private static void aim(Mob e,LivingEntity t){if(t==e){e.setXRot(-90f);}else{e.lookAt(Anchor.EYES,t.getEyePosition());e.setYHeadRot(e.getYRot());}}
     private static boolean aimCheck(Mob actor, LivingEntity target, ManasSkillInstance skill, AciApi.Adapter adapter) {
+        if(adapter instanceof ScopedAscensionHalo)return ScopedAscensionHalo.aim(actor,target,skill);
+        if(adapter==ScopedSlothRest.INPUT)return ScopedSlothRest.INPUT.eligible(actor,target,skill);
+        if(adapter==ScopedMysticCounter.INPUT)return ScopedMysticCounter.aim(actor,target,skill);
+        if(adapter==ScopedMysticFixation.INPUT)return ScopedMysticFixation.aim(actor,target,skill);
+        if(adapter==ScopedCometAzur.INPUT)return ScopedCometAzur.aim(actor,target,skill);
+        if(adapter instanceof ScopedHazyPetals)return ScopedHazyPetals.aim(actor,target,skill);
+        if(adapter instanceof ScopedNativeBladeDashes)return ScopedNativeBladeDashes.aim(actor,target,skill);
+        if(adapter==ScopedTimeAccelerate.INPUT)return ScopedTimeAccelerate.INPUT.eligible(actor,target,skill);
+        if(adapter instanceof ScopedGracePulses g)return g.eligible(actor,target,skill);
+        if(adapter instanceof ScopedGraceZones g)return g.aim(actor,target,skill);
+        if(adapter==ScopedIceEagles.INPUT)return ScopedIceEagles.aim(actor,target,skill);
+        if(adapter instanceof ScopedLegacyIceDragon)return ScopedLegacyIceDragon.aim(actor,target,skill);
+        if(adapter==ScopedCoreCube.INPUT)return ScopedCoreCube.aim(actor,target,skill);
+        if(adapter==ScopedThunderOrb.INPUT)return ScopedThunderOrb.aim(actor,target,skill);
+        if(adapter instanceof ScopedChargeLances)return ScopedChargeLances.aim(actor,target,skill);
+        if(adapter instanceof ScopedBlizzardFields)return actor.getTarget()==target&&ScopedBlizzardFields.candidate(actor,skill);
+        if(adapter instanceof ScopedFlameJails)return ScopedFlameJails.aim(actor,target,skill);
+        if(adapter instanceof ScopedAspectualJails)return ScopedAspectualJails.aim(actor,target,skill);
+        if(adapter==ScopedChargedFlight.INPUT)return ScopedChargedFlight.INPUT.eligible(actor,target,skill);
+        if(adapter instanceof ScopedCoreFlight r)return r.eligible(actor,target,skill);
+        if(adapter==ScopedCoreThunder.INPUT)return ScopedCoreThunder.aim(actor,target,skill);
+        if(adapter instanceof ScopedCoreMusician r)return r.aim(actor,target,skill);
+        if(adapter instanceof ScopedNativeShields)return ScopedNativeShields.aim(actor,target,skill);
+        if(adapter==ScopedWindTornado.INPUT)return ScopedWindTornado.aim(actor,target,skill);
+        if(adapter instanceof ScopedCoreBeams)return ScopedCoreBeams.aim(actor,target,skill);
+        if(adapter instanceof ScopedCoreClouds)return ScopedCoreClouds.aim(actor,target,skill);
+        if(adapter==XzsHeatBlade.INPUT)return XzsHeatBlade.aim(actor,target,skill);
+        if(adapter instanceof ScopedNativeCleaves)return ScopedNativeCleaves.aim(actor,target,skill);
+        if(adapter==ScopedNativeLightVolley.SOLAR)return ScopedNativeLightVolley.aim(actor,target,skill);
+        if(adapter instanceof ScopedCoreSpikes)return ScopedCoreSpikes.aim(actor,target,skill);
+        if(adapter instanceof ScopedFireWalls)return ScopedFireWalls.aim(actor,target,skill);
         double range = adapter.range(actor, skill);
         if (!Double.isFinite(range) || range <= 0 || range > 64 || actor.distanceTo(target) > range
                 || !adapter.eligible(actor, target, skill)) return false;
+        if(adapter==WingedCatCover.INPUT)return true; // Self-only native release, no rotation or navigation takeover.
+        if(adapter==WingedCatBlink.INPUT)return WingedCatBlink.aim(actor,target,skill);
+        if(adapter==DragonDashes.INPUT)return DragonDashes.aim(actor,target,skill);
+        if(adapter==SchoolControl.INPUT)return SchoolControl.aim(actor,target,skill);
+        if(adapter==SchoolBursts.INPUT)return SchoolBursts.aim(actor,target,skill);
+        if(adapter==SchoolShots.INPUT)return SchoolShots.aim(actor,target,skill);
+        if(adapter==ScopedChantedSteel.INPUT)return ScopedChantedSteel.aim(actor,target,skill);
+        if(adapter instanceof ScopedMerlinPress)return ScopedMerlinPress.aim(actor,target,skill);
+        if(adapter instanceof ScopedTimedControl)return ScopedTimedControl.aim(actor,target,skill);
+        if(adapter instanceof ScopedTennoPress)return ScopedTennoPress.aim(actor,target,skill);
+        if(adapter==ScopedCoreInstantMove.INPUT)return ScopedCoreInstantMove.aim(actor,target,skill);
+        if(adapter instanceof ScopedOrpheusStrikes r)return r.aim(actor,target,skill);
+        if(adapter==ScopedThousandCuts.INPUT)return ScopedThousandCuts.aim(actor,target,skill);
+        if(adapter==ScopedNightmareCleaveBody.INPUT)return ScopedNightmareCleaveBody.aim(actor,target,skill);
+        if(adapter instanceof ScopedBattlewillStrikes)return ScopedBattlewillStrikes.aim(actor,target,skill);
+        if(adapter instanceof ScopedBattlewill)return ScopedBattlewill.aim(actor,target,skill);
+        if(AscensionBlood.observed(adapter))return AscensionBlood.areaAim(actor,target,skill);
+        if(adapter instanceof ScopedCoreRadial)return ScopedCoreRadial.aim(actor,target,skill);
+        if(GrimoireBursts.tracked(adapter))return GrimoireBursts.aim(actor,target,skill,adapter.mode());
+        if(adapter==ScopedWoodFields.INPUT)return ScopedWoodFields.aim(actor,target,skill);
+        if(adapter==ScopedRequip.INPUT)return ScopedRequip.aim(actor,target,skill);
+        if(adapter==ScopedLumin.INPUT)return ScopedLumin.aim(actor,target,skill);
+        if(adapter==ScopedPaper.INPUT)return ScopedPaper.aim(actor,target,skill);
+        if(adapter instanceof ScopedTimeReactions)return target==actor&&ScopedTimeReactions.candidate(actor,skill);
+        if(adapter==ScopedTime.INPUT)return ScopedTime.aim(actor,target,skill);
+        if(adapter instanceof ScopedSkySupport)return ScopedSkySupport.aim(actor,target,skill);
+        if(adapter==ScopedCrimsonThorns.INPUT)return ScopedCrimsonThorns.aim(actor,target,skill);
+        if(adapter instanceof ScopedBloodTechniques)return ScopedBloodTechniques.aim(actor,target,skill);
+        if(adapter instanceof ScopedLavaAssault)return ScopedLavaAssault.aim(actor,target,skill);
+        if(NightmaresQueuedFields.experiment(adapter))return NightmaresQueuedFields.aim(actor,target,skill);
+        if(adapter==ScopedPoisonSweeps.INPUT)return ScopedPoisonSweeps.aim(actor,target,skill);
+        if(adapter==SchoolZones.INPUT)return SchoolZones.aim(actor,target,skill);
+        if(adapter==ScopedMoldings.INPUT)return ScopedMoldings.aim(actor,target,skill);
+        if(adapter==SlayerGravityCones.INPUT)return SlayerGravityCones.aim(actor,target,skill);
+        if(adapter==SlayerSteps.INPUT)return SlayerSteps.aim(actor,target,skill);
+        if(adapter==SlayerCoatings.INPUT)return SlayerCoatings.aim(actor,target,skill);
+        if(adapter==ScopedGravityGodOrbit.INPUT)return ScopedGravityGodOrbit.aim(actor,target,skill);
+        if(adapter==ScopedGravitySingularity.INPUT)return ScopedGravitySingularity.aim(actor,target,skill);
+        if(adapter==ScopedDevilZeroth.INPUT)return ScopedDevilZeroth.aim(actor,target,skill);
+        if(adapter==SlayerZones.INPUT)return SlayerZones.aim(actor,target,skill);
+        if(adapter==SlayerBursts.INPUT)return SlayerBursts.aim(actor,target,skill);
+        if(adapter==SlayerLines.INPUT)return SlayerLines.aim(actor,target,skill);
+        if(adapter==SlayerSlams.INPUT)return SlayerSlams.aim(actor,target,skill);
+        if(adapter==SlayerRushes.INPUT)return SlayerRushes.aim(actor,target,skill);
+        if(adapter==SlayerHolds.INPUT)return SlayerHolds.aim(actor,target,skill);
+        if(adapter==DemonChannels.INPUT)return DemonChannels.aim(actor,target,skill);
+        if(adapter==SpiritStagSolarWave.INPUT)return SpiritStagSolarWave.aim(actor,target,skill);
+        if(adapter==ScopedDragonLightning.INPUT)return ScopedDragonLightning.aim(actor,target,skill);
+        if(adapter instanceof ScopedNightmareRadial n)return n.eligible(actor,target,skill);
+        if(adapter instanceof ScopedCommandment c)return c.eligible(actor,target,skill);
         if (GravitySelf.tracked(adapter)||StrengthPress.tracked(adapter)) return target == actor;
         if (GravityArea.tracked(adapter)) return true; // Stationary caster-centered native field: no aim input.
+        if (adapter instanceof NativeRecoveryPulses) return true; // native area pulse, not an aim operation
         if (NightmaresSupport.channelHeal(adapter)) return target == actor || target == ownerEntity(actor);
         if (adapter.sneakToHealOwner()) {
             if (adapter.role() != AciApi.Role.HEAL || (target != actor && target != ownerEntity(actor))) return false;
@@ -498,6 +1033,7 @@ public final class Combat {
     }
 
     private static LivingEntity healingTarget(Mob actor, LivingEntity owner, ManasSkillInstance skill, AciApi.Adapter adapter, Coordination board, long now) {
+        if(adapter instanceof NativeRecoveryPulses route)return route.pick(actor,skill);
         if (!adapter.selfOnly() && valid(actor, owner, AciApi.Role.HEAL)
                 && owner.getHealth() / owner.getMaxHealth() < actor.getHealth() / actor.getMaxHealth()
                 && (board == null || !board.healingReserved(owner.getUUID(), actor.getUUID(), now,
@@ -518,21 +1054,43 @@ public final class Combat {
     }
 
     public static void tick(Mob e){if(!(e.level() instanceof ServerLevel level)||!level.getServer().isSameThread())return;long now=level.getGameTime();if(!due(e,now))return;
+        if(SlayerModes.pending(e)){
+            var running=STATES.get(e);
+            if(running==null || running.cast==null || (running.cast.adapter!=SlayerArms.INPUT && running.cast.pairedCaster==null))SlayerModes.end(e);
+        }
         long tick=level.getServer().getTickCount(), started=0;
         DecisionBudget budget=null;
         
-        State s=null;try{boolean allowed=Settings.enabled&&eligibleEntity(e)&&mobile(e);boolean owns=ExtraToggles.owns(e);if(!allowed){if(owns){var st=SkillAPI.getSkillsFrom(e);if(st!=null)ExtraToggles.reconcile(e,st,false,false);}return;}boolean bossMob=boss(e), bridged=AddonEntities.get(e)!=null||RaphaelBodies.selected(e);LivingEntity enemy=combatTarget(e,bossMob);boolean fighting=hostileTarget(e,enemy);if(bossMob&&!fighting&&!owns)return;boolean needsHeal=e.getHealth()<e.getMaxHealth()*.75f;
+        State s=null;try{boolean solarOnly=SpiritStagSolarWave.actor(e)||SpiritStagSolarBeam.actor(e);boolean allowed=Settings.enabled&&(solarOnly||eligibleEntity(e))&&mobile(e);boolean owns=ExtraToggles.owns(e);if(!allowed){if(owns){var st=SkillAPI.getSkillsFrom(e);if(st!=null)ExtraToggles.reconcile(e,st,false,false);}return;}boolean bossMob=boss(e), bridged=AddonEntities.get(e)!=null||RaphaelBodies.selected(e);LivingEntity enemy=combatTarget(e,bossMob);boolean fighting=hostileTarget(e,enemy);if(bossMob&&!fighting&&!owns)return;boolean needsHeal=e.getHealth()<e.getMaxHealth()*.75f;
             LivingEntity o=ownerEntity(e);needsHeal|=o!=null&&valid(e,o,AciApi.Role.HEAL)&&e.hasLineOfSight(o);
             if(!owns&&!fighting&&!needsHeal&&(!(Settings.progression||Settings.skillEvolution)||Math.floorMod(now+e.getId(),200)>=Settings.interval))return;
             var allowance=BUDGETS.computeIfAbsent(level,k->new DecisionBudget(tick));
             if(!allowance.take(tick,Settings.budget,Settings.decisionBudgetMicros))return;
             budget=allowance;started=System.nanoTime();
             var storage=SkillAPI.getSkillsFrom(e);if(storage==null)return;s=STATES.computeIfAbsent(e,k->new State());if(s.failed){if(owns)ExtraToggles.reconcile(e,storage,false,false);return;}if(now<s.next)return;
-            if(s.cast!=null){if(storage.getHeldSkills().contains(s.cast.held))return;s.cast.finish();s.cast=null;}
-            if(!storage.getHeldSkills().isEmpty())return;s.next=now+Settings.interval;
+            if(s.cast!=null){if(storage.getHeldSkills().contains(s.cast.held))return;if(s.cast.adapter==DemonChannels.INPUT)DemonChannels.finishGok(e,s.cast.instance.get());if(s.cast.adapter==ScopedNativeLightVolley.SOLAR)ScopedNativeLightVolley.finishPreparation(e,s.cast.instance.get());if(s.cast.adapter==ScopedBloodTechniques.DISCS||s.cast.adapter==ScopedBloodTechniques.METEOR)ScopedBloodTechniques.finishPreparation(e,s.cast.instance.get());if(s.cast.adapter.projectile()&&ScopedCutShots.isCannon(s.cast.instance.get()))ScopedCutShots.finishCharge(e,s.cast.instance.get());if(s.cast.adapter==SpiderCarapace.INPUT)SpiderCarapace.finish(e,s.cast.instance.get(),s.cast.held);finishComet(s.cast,e,s.cast.held);if(s.cast.adapter==ScopedThousandCuts.INPUT)ScopedThousandCuts.finish(e,s.cast.instance.get(),s.cast.held.getDuration());if(s.cast.adapter instanceof ScopedHazyPetals)ScopedHazyPetals.finish(e,s.cast.instance.get());s.cast.finish();s.cast=null;}
+            if(!storage.getHeldSkills().isEmpty()||ScopedAspectualJails.busy(e)||ScopedFlameJails.busy(e)||ScopedBlizzardFields.busy(e)||ScopedWindTornado.busy(e)||ScopedChargeLances.busy(e)||ScopedNativeLightVolley.busy(e)||ScopedBloodTechniques.busy(e)||ScopedThunderOrb.busy(e)||ArcaneSenseToggles.carryingAnalyst(e)||DragonForceModes.carrying(e)||DemonChannels.busy(e)||ScopedFireWalls.busy(e)||SlayerHolds.busy(e)||SlayerLines.busy(e)||SlayerBursts.busy(e)||ScopedDevilZeroth.busy(e)||ScopedGravitySingularity.busy(e)||ScopedGravityGodOrbit.busy(e)||SlayerZones.busy(e)||SlayerGravityCones.busy(e)||SchoolControl.busy(e)||SchoolBursts.busy(e))return;s.next=now+Settings.interval;
+            if(fighting&&!bossMob&&!bridged&&Settings.slayerMaintenance&&Settings.nightmaresMagic&&StockCastOwnership.pinnedPair()&&SlayerAppetiteMaintenance.act(e,enemy,storage))return;
+            if(fighting&&!bossMob&&!bridged&&Settings.environmentalAppetites&&Settings.nightmaresMagic&&StockCastOwnership.pinnedPair()&&EnvironmentalAppetites.act(e,enemy,storage))return;
+            if(fighting&&!bossMob&&!bridged&&CoreReverserPulse.start(e,enemy,storage))return;
+            if(fighting&&!bossMob&&!bridged&&NightmareDefenseStances.start(e,enemy,storage))return;
+            if(fighting&&!bossMob&&!bridged&&MysticismElementalToggles.start(e,enemy,storage))return;
+            if(fighting&&!bossMob&&!bridged&&TrAddonResistances.start(e,enemy,storage))return;
+            if(fighting&&!bossMob&&!bridged&&AddonStudyToggles.start(e,enemy,storage))return;
+            if(fighting&&!bossMob&&!bridged&&FoxStances.start(e,enemy,storage))return;
+            if(fighting&&!bossMob&&!bridged&&ScopedCorePaidDodge.start(e,enemy,storage))return;
+            if(fighting&&!bossMob&&!bridged&&ArcaneSenseToggles.start(e,enemy,storage))return;
+            if(fighting&&!bossMob&&!bridged&&AscensionMaintenance.start(e,enemy,storage))return;
+            if(fighting&&!bossMob&&!bridged&&DragonForceModes.start(e,enemy,storage))return;
             if(owns&&(!fighting||!Settings.extraSkills||bossMob)){if(ExtraToggles.reconcile(e,storage,false,false))return;}
             if(fighting&&!bossMob&&!bridged&&!NightmaresOgres.matches(e)&&Settings.extraSkills&&!needsHeal&&ExtraToggles.reconcile(e,storage,true,true)){s.next=now+40;return;}
-            if(!fighting&&!needsHeal){if(enemy!=null&&enemy.isAlive())return;if(!bossMob&&!bridged&&!addonMob(e)&&(Settings.progression||Settings.skillEvolution)&&now>=s.nextEvolution){s.nextEvolution=now+200;if(Settings.skillEvolution&&SkillEvolution.attempt(e,storage)){if(Settings.debug)LOG.log(System.Logger.Level.INFO,"ACI registered skill evolution requested for "+e.getUUID());return;}if(Settings.progression&&ModList.get().isLoaded("tensura_nef")&&Progression.attempt(e)&&Settings.debug)LOG.log(System.Logger.Level.INFO,"NEF progression requested for "+e.getUUID());}return;}
+            if(!fighting&&!needsHeal){if(enemy!=null&&enemy.isAlive())return;if(!bossMob&&!bridged&&!addonMob(e)&&!ProgressionIntegrity.quarantined(e)&&(Settings.progression||Settings.skillEvolution)&&now>=s.nextEvolution){s.nextEvolution=now+200;if(Settings.skillEvolution&&SkillEvolution.attempt(e,storage)){if(Settings.debug)LOG.log(System.Logger.Level.INFO,"ACI registered skill evolution requested for "+e.getUUID());return;}
+                if (Settings.progression) {
+                    boolean changed = ModList.get().isLoaded("tensura_nef") ? Progression.attempt(e)
+                        : Settings.normalBranches && NormalBranches.attempt(e);
+                    if (changed && Settings.debug) LOG.log(System.Logger.Level.INFO,"Native progression accepted for "+e.getUUID());
+                }
+            }return;}
             if(fighting&&!Objects.equals(s.opponent,enemy.getUUID())){s.opponent=enemy.getUUID();s.memory.clear();s.lastBuff=Long.MIN_VALUE;}
             s.profile=profile(e,storage);
             double health=e.getMaxHealth()>0?e.getHealth()/e.getMaxHealth():0; if(s.lastSample!=Long.MIN_VALUE&&now>=s.lastSample&&now-s.lastSample<=100){s.recentLoss=Math.max(TacticalPolicy.healthLoss(s.previousHealth,health),s.recentLoss*.5);}else{s.recentLoss=0;}s.previousHealth=health;s.lastSample=now;
@@ -540,11 +1098,16 @@ public final class Combat {
             Planning<Choice> plan=Planning.enabled(Settings.parallelPlanning,s.profile,bossMob)?new Planning<>():null;Choice best=null;boolean approachCandidate=false;int scanned=0;
             // This exact entity opt-in authorizes one known lane. An arbitrary position
             // among hundreds of copied moves must not decide whether it can be inspected.
-            var choices=RaphaelBodies.selected(e)?storage.getSkill(RaphaelBodies.LANCE).stream().toList():storage.getLearnedSkills();
-            for(ManasSkillInstance i:choices){if(++scanned>256)break;if(!LegacyLanes.couldMatch(i)&&!VerifiedLanes.couldMatch(e,i))continue;for(AciApi.Adapter a:AciApi.adapters(i)){if(i.getSkillId()==null||a==null||(bossMob&&(!fighting||!BossPolicy.roleAllowed(a.role())))||(!fighting&&a.role()!=AciApi.Role.HEAL)||!ready(e,i,a))continue;int ct=a.castTicks(e,i);if(ct<0||ct>200)continue;
+            var choices=solarOnly?java.util.stream.Stream.concat(storage.getSkill(SpiritStagSolarWave.ID).stream(),storage.getSkill(SpiritStagSolarBeam.ID).stream()).toList():RaphaelBodies.selected(e)?storage.getSkill(RaphaelBodies.LANCE).stream().toList():storage.getLearnedSkills();
+            int skip=Settings.scanAll && choices.size()>256 ? s.skillCursor % choices.size() : 0;
+            if(Settings.scanAll)s.skillCursor=choices.size()>256 && skip+256<choices.size()?skip+256:0;
+            for(ManasSkillInstance i:choices){if(skip>0){skip--;continue;}if(++scanned>256)break;
+                if (!LegacyLanes.couldMatch(i) && !VerifiedLanes.couldMatch(e,i) && !LearnedFamilies.candidate(e,i) && !AddonBindings.candidate(e,i)
+                        && !DirectCoercion.elderCandidate(e,i)) continue;
+                for(AciApi.Adapter a:AciApi.adapters(i)){if(i.getSkillId()==null||a==null||(solarOnly&&!solarLane(a))||(bossMob&&(!fighting||!BossPolicy.roleAllowed(a.role())))||(!fighting&&a.role()!=AciApi.Role.HEAL)||!ready(e,i,a))continue;int ct=a.castTicks(e,i);if(ct<0||ct>200&&(a!=ScopedNightmareRadial.TREMOUR||ct!=240)&&!ScopedCoreClouds.extendedWindup(a,ct))continue;
                 LivingEntity target=switch(a.role()){case HEAL -> healingTarget(e,o,i,a,board,now);case BUFF -> e;default -> enemy;};
                 if(!valid(e,target,a.role()))continue; var skill=(TensuraSkill)i.getSkill();var x=TensuraStorages.getExistenceFrom(e);
-                double mp=a.estimatedMagiculeCost(e,target,i,skill.getMagiculeCost(e,i,a.mode())),ap=skill.getAuraCost(e,i,a.mode()); if(!TacticalPolicy.affordable(mp,ap,x.getMagicule(),x.getAura()))continue; double pressure=Policy.resourcePressure(mp,ap,x.getMagicule(),x.getAura()); if(!bridged&&Settings.tacticalMovement&&fighting&&target==enemy&&(a.role()==AciApi.Role.DAMAGE||a.role()==AciApi.Role.CONTROL)&&a.eligible(e,target,i)){double range=a.range(e,i);if(Double.isFinite(range)&&range>=4&&range<=24&&e.distanceTo(enemy)>range)approachCandidate=true;} if(!checkPreserveAim(e,target,i,a))continue;
+                double mp=a.estimatedMagiculeCost(e,target,i,skill.getMagiculeCost(e,i,a.mode())),ap=a==ScopedBattlewillHolds.RESERVE?0:skill.getAuraCost(e,i,a.mode()); if(!TacticalPolicy.affordable(mp,ap,x.getMagicule(),x.getAura()))continue; double pressure=Policy.resourcePressure(mp,ap,x.getMagicule(),x.getAura()); if(!bridged&&Settings.tacticalMovement&&fighting&&target==enemy&&(a.role()==AciApi.Role.DAMAGE||a.role()==AciApi.Role.CONTROL)&&a.eligible(e,target,i)){double range=a.range(e,i);if(Double.isFinite(range)&&range>=4&&range<=24&&e.distanceTo(enemy)>range)approachCandidate=true;} if(!checkPreserveAim(e,target,i,a))continue;
                 double missing=a.role()==AciApi.Role.HEAL?1-target.getHealth()/target.getMaxHealth():0;
                 String family=ResistanceLearning.family(i);boolean hostile=a.role()==AciApi.Role.DAMAGE||a.role()==AciApi.Role.CONTROL;
                 double learned=hostile?memory(e,s,abilityKey(i.getSkillId(),a.mode())):0;
@@ -556,7 +1119,7 @@ public final class Combat {
                     if(s.discovery.available(discoveryKey,now))score+=SpellDiscovery.BONUS;
                     else discoveryKey=null;
                 }
-                if(Double.isFinite(score)){NativeSlot slot=NativeSlot.choose(e,i,a.mode(),!bossMob);if(slot==null)continue;var choice=new Choice(i,a,target,score,slot,discoveryKey);if(plan!=null)plan.offer(a.role(),choice,score);else if(best==null||score>best.score)best=choice;}
+                if(Double.isFinite(score)){NativeSlot slot=NativeSlot.choose(e,i,a.mode(),!bossMob||solarLane(a));if(slot==null||(a==ScopedForestStampede.INPUT||a==ScopedCoreInstantMove.INPUT||a instanceof ScopedLawCleanse||a instanceof ScopedAspectualJails||a instanceof ScopedFlameJails||a instanceof ScopedBlizzardFields||a instanceof ScopedChargeLances||a==ScopedWindTornado.INPUT||a==ScopedNativeLightVolley.SOLAR||a==ScopedBloodTechniques.DISCS||a==ScopedBloodTechniques.METEOR||a==ScopedThunderOrb.INPUT||a==ScopedThunderCoat.INPUT||GrimoireBursts.tracked(a)&&GrimoireBursts.exclusiveWhiteClaw(i)||a instanceof ScopedTimedControl||a instanceof ScopedOrpheusStrikes||a==ScopedThousandCuts.INPUT||a==ScopedNightmareCleaveBody.INPUT||a instanceof ScopedBattlewillStrikes||NightmaresQueuedFields.experiment(a)||a==WingedCatCover.INPUT||a==ScopedDragonLightning.INPUT||a instanceof ScopedNightmareRadial||a instanceof ScopedCommandment||a==ScopedWoodFields.INPUT||a==ScopedRequip.INPUT||a==FlameBreathChannel.FIREBREAK||a.projectile()&&ScopedCutShots.echo(i)||a==ScopedSharedFlameBreath.INPUT||BlackLightningPress.isMysticAdapter(a)||a==OriginsHeldFields.INPUT||OriginsHeldFields.heroInput(a)||MysticismBreathRoutes.tracked(a)||a==GnomeEarthJail.INPUT||a==ScopedCoreClouds.ANTI_MAGIC||a==ScopedCoreClouds.ANTI_SHOCK||a==ScopedCometAzur.INPUT||a==ScopedSlothRest.INPUT||a==ScopedMysticCounter.INPUT||a==ScopedMysticFixation.INPUT||a==ScopedCoreThunder.INPUT||a==ScopedSoulPatience.INPUT||a instanceof ScopedCoreMusician||a instanceof ScopedNativeShields||a instanceof ScopedNativeBladeDashes||a instanceof ScopedHazyPetals||a instanceof NativeRecoveryPulses||a==DragonDashes.INPUT||a==DemonChannels.INPUT||a==SlayerHolds.INPUT||a==SlayerRushes.INPUT||a==SlayerSlams.INPUT||a==SlayerLines.INPUT||a==SlayerBursts.INPUT||a==ScopedDevilZeroth.INPUT||a==ScopedGravitySingularity.INPUT||a==ScopedGravityGodOrbit.INPUT||a==ScopedCrimsonThorns.INPUT||a==ScopedCoreCube.INPUT||a==ScopedTimeAccelerate.INPUT||a instanceof ScopedGracePulses||a instanceof ScopedGraceZones||a==ScopedIceEagles.INPUT||a instanceof ScopedLegacyIceDragon||a instanceof ScopedCoreFlight||a instanceof ScopedLavaAssault||a==ScopedChargedFlight.INPUT||a==SlayerZones.INPUT||a==SlayerCoatings.INPUT||a==SlayerSteps.INPUT||a instanceof HybridForms||a instanceof ScopedDualDragonForms||a instanceof ScopedNightmareHybrids||a==SlayerGravityCones.INPUT||a==ScopedMoldings.INPUT||a==SchoolZones.INPUT||a==SchoolShots.INPUT||a==SchoolBursts.INPUT||a==SchoolControl.INPUT||SerpentWindBlade.lane(e,i))&&!slot.temporary())continue;var choice=new Choice(i,a,target,score,slot,discoveryKey);if(plan!=null)plan.offer(a.role(),choice,score);else if(best==null||score>best.score)best=choice;}
             }}
             if(plan!=null)best=plan.choose(health);
             if(best==null){if(Settings.tacticalMovement&&approachCandidate&&enemy==nativeTarget(e,bossMob)&&now>=s.nextMove&&TacticalPolicy.canApproach(Settings.tacticalMovement,o!=null&&o.isAlive()&&o.level()==level&&e.distanceTo(o)<=24&&enemy!=null&&o.distanceTo(enemy)<=24,bossMob,fighting,e.getNavigation().isDone(),approachCandidate,false,s.profile,health,enemy==null?0:e.distanceTo(enemy))){s.nextMove=now+100;e.getNavigation().moveTo(enemy,1.0);}return;}var i=best.skill;var a=best.adapter;var input=new CastInput(e);
@@ -568,12 +1131,37 @@ public final class Combat {
                         s.discovery.attempt(best.discoveryKey(),now);
                         if(Settings.debug)LOG.log(System.Logger.Level.INFO,"ACI first-use magic trial: "+i.getSkillId()+" mode="+a.mode()+" mob="+e.getUUID());
                     }
-                    s.cast=new Cast(h,new WeakReference<>(i),i.getSkillId(),a,new WeakReference<>(best.target),owner(e),new WeakReference<>(level),now,best.slot,reservation,prepared,SnakeEyeChannel.tracked(a)?new SnakeEyeChannel.Channel():null,FlameBreathChannel.tracked(a)?new FlameBreathChannel.Channel():null);s.next=now+40;if(Settings.debug&&s.logged.size()<64&&s.logged.add(ResourceLocation.fromNamespaceAndPath("tensura_aci","start/"+i.getSkillId().getNamespace()+"/"+i.getSkillId().getPath()+"/"+a.mode())))LOG.log(System.Logger.Level.INFO,(a.pressed()?"ACI native press requested: ":"ACI cast started: ")+i.getSkillId()+" mode="+a.mode()+" mob="+e.getUUID());break;}}}finally{if(prepared!=null&&(s.cast==null||s.cast.prepared()!=prepared))prepared.cancel();input.restore(e,a);}
+                    s.cast=new Cast(h,new WeakReference<>(i),i.getSkillId(),a,new WeakReference<>(best.target),owner(e),new WeakReference<>(level),now,best.slot,reservation,prepared,SnakeEyeChannel.tracked(a)?new SnakeEyeChannel.Channel():null,FlameBreathChannel.tracked(a)?new FlameBreathChannel.Channel():null,a==GnomeStorm.INPUT?GnomeStorm.open(e,best.target,i):null,(a instanceof HybridForms||a instanceof ScopedDualDragonForms||a instanceof ScopedNightmareHybrids||a==ScopedCoreClouds.ANTI_SHOCK||a==NativeRestraint.COFFIN||a instanceof NativeRecoveryPulses&&best.target!=e)?new WeakReference<>(enemy):null,
+                        SlayerModes.paired(a,i)?new WeakReference<>(e):null);
+                    ScopedCoreClouds.antiWindup(e,enemy,i,a);
+                    if(a==SlayerArms.INPUT)SlayerModes.start(e,storage,i);
+                    else if(s.cast.pairedCaster!=null)SlayerModes.start(e,storage,i,best.target);
+                    s.next=now+40;if(Settings.debug&&s.logged.size()<64&&s.logged.add(ResourceLocation.fromNamespaceAndPath("tensura_aci","start/"+i.getSkillId().getNamespace()+"/"+i.getSkillId().getPath()+"/"+a.mode())))LOG.log(System.Logger.Level.INFO,(a.pressed()?"ACI native press requested: ":"ACI cast started: ")+i.getSkillId()+" mode="+a.mode()+" mob="+e.getUUID());break;}}}finally{if(prepared!=null&&(s.cast==null||s.cast.prepared()!=prepared))prepared.cancel();input.restore(e,a);}
         }catch(RuntimeException|LinkageError ex){if(s!=null)disable(e,s,ex);else {s=STATES.computeIfAbsent(e,k->new State());disable(e,s,ex);}}finally{if(budget!=null)budget.recordDecision(tick,System.nanoTime()-started);}
     }
+    static boolean solarBeamBusy(LivingEntity actor){var s=STATES.get(actor);return s!=null&&s.cast!=null&&s.cast.adapter==SpiritStagSolarBeam.INPUT;}
+    static boolean solarWaveBusy(LivingEntity actor){var s=STATES.get(actor);return s!=null&&s.cast!=null&&s.cast.adapter==SpiritStagSolarWave.INPUT;}
+    public static boolean rainBusy(LivingEntity actor){
+        var s=STATES.get(actor);
+        return s!=null&&s.cast!=null&&s.cast.adapter==AquaFrogRain.INPUT;
+    }
+
     static boolean breathBusy(LivingEntity actor){
         var s=STATES.get(actor);
         return s!=null&&s.cast!=null&&s.cast.breath!=null&&!s.cast.breath.revoked;
+    }
+    static boolean ownsSharedFlameHold(LivingEntity actor,ManasSkillInstance i){
+        if(!(actor instanceof Mob a))return false;
+        var state=STATES.get(a);var cast=state==null?null:state.cast;
+        return cast!=null&&cast.adapter==ScopedSharedFlameBreath.INPUT&&cast.instance.get()==i;
+    }
+    static void revokeSharedFlameHold(Entity changed,Entity next){
+        if(!Settings.scopedSharedFlameBreath||STATES.isEmpty())return;
+        for(var entry:new java.util.ArrayList<>(STATES.entrySet())){
+            var a=entry.getKey();var x=entry.getValue().cast;var t=x==null?null:x.target.get();
+            if(a!=null&&t!=null&&x.adapter==ScopedSharedFlameBreath.INPUT&&x.breath!=null
+                &&(changed==a&&next!=t||changed==t&&next!=a))x.breath.stop(true);
+        }
     }
     static boolean breathAuthority(FlameBreathChannel.Channel channel,FieldInput in){
         var actor=in.actor;var target=in.target;var skill=in.skill;
@@ -581,33 +1169,114 @@ public final class Combat {
                 ||world.getEntity(actor.getUUID())!=actor||world.getEntity(target.getUUID())!=target
                 ||!eligibleBaseDelayedAttack(actor,target)||!stillTargets(actor,target)||!Objects.equals(in.owner,owner(actor))
                 ||!FlameBreathChannel.eligible(actor,target,skill)||skill.shouldRemove()
-                ||!skill.canInteractSkill(actor)||!skill.canActivateSkill(actor,0)||skill.onCoolDown(0))return false;
+                ||!skill.canInteractSkill(actor)||!skill.canActivateSkill(actor,FlameBreathChannel.mode(skill))||skill.onCoolDown(FlameBreathChannel.mode(skill)))return false;
         if(in.owner!=null&&!(world.getEntity(in.owner) instanceof LivingEntity o&&o.isAlive()&&!o.isRemoved()))return false;
         var state=STATES.get(actor);var store=SkillAPI.getSkillsFrom(actor);var slots=TensuraStorages.getAbilityFrom(actor);
         if(state==null||state.failed||state.cast==null||store==null||slots==null)return false;
         var cast=state.cast;
-        if(cast.breath!=channel||!Objects.equals(cast.owner,in.owner)||cast.held.getMode()!=0||cast.held.getKeyNumber()!=cast.slot.index()||cast.target.get()!=target||cast.instance.get()!=skill||cast.level.get()!=world
+        if(cast.breath!=channel||!Objects.equals(cast.owner,in.owner)||cast.held.getMode()!=FlameBreathChannel.mode(skill)||cast.held.getKeyNumber()!=cast.slot.index()||cast.target.get()!=target||cast.instance.get()!=skill||cast.level.get()!=world
                 ||slots.getActivePreset()!=cast.slot.preset()||!store.getHeldSkills().contains(cast.held)
-                ||store.getSkill(skill.getSkillId()).orElse(null)!=skill||world.getGameTime()-cast.started>FlameBreathChannel.TICKS+2)return false;
+                ||store.getSkill(skill.getSkillId()).orElse(null)!=skill||world.getGameTime()-cast.started>FlameBreathChannel.ticks(skill)+2)return false;
         var preset=slots.getAbilitySlots(cast.slot.preset());
         return cast.slot.index()<preset.size()&&preset.get(cast.slot.index())==
                 (channel.scopedSlot==null?cast.slot.original():channel.scopedSlot);
+    }
+
+    private static void finishComet(Cast c,Mob a,TickingSkill held){
+        if(c.adapter!=ScopedCometAzur.INPUT)return;
+        var i=c.instance.get();
+        try{
+            if(i!=null&&held==c.held&&a.isAlive()&&a.level()==c.level.get())c.slot.perform(a,i,0,
+                ()->ScopedCometAzur.finish(a,i,c.slot.index(),held.getDuration(),()->i.onRelease(a,held.getDuration(),c.slot.index(),0)));
+        }catch(RuntimeException|LinkageError refused){ /* no synthetic cooldown or refund */ }
+        finally{ScopedCometAzur.abandon(a);}
+    }
+
+    private static void finishMysticismBreath(Cast c,Mob a,SkillStorage book,TickingSkill held){
+        if(c.breath==null||c.breath.nativeMeter!=1||!MysticismBreathRoutes.needsFinish(c.adapter))return;
+        var i=c.instance.get();boolean finished=false;
+        try{
+            if(nativeInput==null&&i!=null&&a.isAlive()&&a.level()==c.level.get()&&held==c.held){
+                finished=c.slot.perform(a,i,3,()->MysticismBreathRoutes.finish(a,book,i,held,c.slot.index()));
+            }
+        }catch(RuntimeException|LinkageError unavailable){
+            // No extra billing, synthetic cooldown, or external cast; disable only this optional route.
+        }
+        if(!finished&&a.isAlive())MysticismBreathRoutes.quarantine(a);
     }
 
     /** Called only for the exact held object started by ACI. Null delegates to original ManasCore tick. */
     public static Boolean held(TickingSkill h,SkillStorage storage,LivingEntity actor){if(!(actor instanceof Mob e)||!(e.level() instanceof ServerLevel l)||!l.getServer().isSameThread())return null;State s=STATES.get(e);if(s==null||s.cast==null||s.cast.held!=h)return null;Cast c=s.cast;
         long tick=l.getServer().getTickCount(),started=System.nanoTime();
         var input=new CastInput(e);boolean stop=false;try{if(c.adapter.pressed()||StockCastOwnership.blocksAci(e)){stop=true;return false;}var i=storage.getSkill(c.id).orElse(null);LivingEntity t=c.target.get();
+            if(c.adapter==ScopedChargedFlight.INPUT){
+                stop=true;
+                if(i==null||i!=c.instance.get()||i.getSkill()!=h.getSkill()||t==null||!c.slot.temporary()||h.getMode()!=0
+                    ||h.getKeyNumber()!=c.slot.index()||!storage.getHeldSkills().contains(h)||s.failed||!castEntity(e,c.adapter)
+                    ||!mobile(e)||l!=c.level.get()||c.owner!=null)return false;
+                boolean keep=c.slot.perform(e,i,0,()->ScopedChargedFlight.hold(e,t,i,c.slot.index(),h.getDuration(),()->i.onHeld(e,h.getDuration(),0)));
+                stop=!keep;return keep;
+            }
+            if(c.adapter==ScopedThunderOrb.INPUT){
+                stop=true;
+                if(i==null||i!=c.instance.get()||t==null||!c.slot.temporary()||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()
+                    ||!storage.getHeldSkills().contains(h)||s.failed||!castEntity(e,c.adapter)||!mobile(e)||l!=c.level.get()||c.owner!=null)return false;
+                boolean keep=c.slot.perform(e,i,0,()->ScopedThunderOrb.hold(e,t,i,c.slot.index(),h.getDuration(),
+                    ()->i.onHeld(e,h.getDuration(),0),()->storage.handleSkillRelease(i,c.slot.index(),0,true)));
+                stop=!keep;return keep;
+            }
+            if(c.adapter instanceof ScopedChargeLances){
+                stop=true;
+                if(i==null||i!=c.instance.get()||t==null||!c.slot.temporary()||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()
+                    ||!storage.getHeldSkills().contains(h)||s.failed||!castEntity(e,c.adapter)||!mobile(e)||l!=c.level.get()||c.owner!=null)return false;
+                boolean keep=c.slot.perform(e,i,0,()->ScopedChargeLances.hold(e,t,i,c.slot.index(),h.getDuration(),
+                    ()->i.onHeld(e,h.getDuration(),0),()->storage.handleSkillRelease(i,c.slot.index(),0,true)));
+                stop=!keep;return keep;
+            }
+            if(c.adapter instanceof ScopedBlizzardFields){
+                stop=true;
+                if(i==null||i!=c.instance.get()||t==null||!c.slot.temporary()||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()
+                    ||!storage.getHeldSkills().contains(h)||s.failed||!castEntity(e,c.adapter)||!mobile(e)||l!=c.level.get()||c.owner!=null)return false;
+                boolean keep=c.slot.perform(e,i,0,()->ScopedBlizzardFields.hold(e,t,i,c.slot.index(),h.getDuration(),
+                    ()->i.onHeld(e,h.getDuration(),0),()->storage.handleSkillRelease(i,c.slot.index(),0,true)));
+                stop=!keep;return keep;
+            }
+            if(c.adapter instanceof ScopedFlameJails route){
+                stop=true;
+                if(i==null||i!=c.instance.get()||t==null||!c.slot.temporary()||h.getMode()!=route.mode()||h.getKeyNumber()!=c.slot.index()
+                    ||!storage.getHeldSkills().contains(h)||s.failed||!castEntity(e,c.adapter)||!mobile(e)||l!=c.level.get()||c.owner!=null)return false;
+                boolean keep=c.slot.perform(e,i,route.mode(),()->ScopedFlameJails.hold(e,t,i,c.slot.index(),h.getDuration(),
+                    ()->i.onHeld(e,h.getDuration(),route.mode()),()->storage.handleSkillRelease(i,c.slot.index(),route.mode(),true)));
+                stop=!keep;return keep;
+            }
+            if(c.adapter instanceof ScopedAspectualJails){
+                stop=true;
+                if(i==null||i!=c.instance.get()||t==null||!c.slot.temporary()||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()
+                    ||!storage.getHeldSkills().contains(h)||s.failed||!castEntity(e,c.adapter)||!mobile(e)||l!=c.level.get()||c.owner!=null)return false;
+                boolean keep=c.slot.perform(e,i,0,()->ScopedAspectualJails.hold(e,t,i,c.slot.index(),h.getDuration(),
+                    ()->i.onHeld(e,h.getDuration(),0),()->storage.handleSkillRelease(i,c.slot.index(),0,true)));
+                stop=!keep;return keep;
+            }
+            if(c.adapter==GnomeStorm.INPUT){
+                stop=true;
+                if(c.storm==null||i==null||i!=c.instance.get()||t==null||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()
+                    ||!storage.getHeldSkills().contains(h)||s.failed||!castEntity(e,c.adapter)||!mobile(e)||l!=c.level.get()
+                    ||!Objects.equals(c.owner,owner(e))||!valid(e,t,c.adapter.role()))return false;
+                aim(e,t);
+                boolean keep=c.slot.perform(e,i,0,()->GnomeStorm.hold(c.storm,e,t,i,h.getDuration(),
+                    ()->i.onHeld(e,h.getDuration(),0)));
+                stop=!keep;return keep;
+            }
             if(c.breath!=null){
-                stop=true;if(i==null||t==null||h.getDuration()>=FlameBreathChannel.TICKS)return false;
+                stop=true;if(i==null||t==null||h.getDuration()>=FlameBreathChannel.ticks(i))return false;
                 var context=new FieldInput(e,t,i,c.owner);
                 if(!breathAuthority(c.breath,context))return false;
                 aim(e,t);
                 if(!aimCheck(e,t,i,c.adapter))return false;
-                boolean keep=c.slot.perform(e,i,0,()->{
+                boolean keep=c.slot.perform(e,i,c.adapter.mode(),()->{
                     var slots=TensuraStorages.getAbilityFrom(e);
                     c.breath.scopedSlot=slots.getAbilitySlots(c.slot.preset()).get(c.slot.index());
-                    try{return FlameBreathChannel.pulse(c.breath,context,()->i.onHeld(e,h.getDuration(),0));}
+                    try{return FlameBreathChannel.pulse(c.breath,context,h.getDuration(),()->i.onHeld(e,h.getDuration(),c.adapter.mode()));}
                     finally{c.breath.scopedSlot=null;}
                 });
                 stop=!keep;return keep;
@@ -623,26 +1292,164 @@ public final class Combat {
                 stop=!keep;
                 return keep;
             }
-            if(!Settings.enabled||s.failed||!eligibleEntity(e)||!mobile(e)||c.level.get()!=e.level()||!Objects.equals(c.owner,owner(e))||i==null||i!=c.instance.get()||i.getSkill()!=h.getSkill()||!valid(e,t,c.adapter.role())||!ready(e,i,c.adapter)||!affordable(e,t,i,c.adapter)||!aimCheck(e,t,i,c.adapter)||e.level().getGameTime()-c.started>220||(c.prepared()!=null&&!c.prepared().present(e))){stop=true;return false;}
-            int cast=c.adapter.castTicks(e,i);if(cast<0||cast>200){stop=true;return false;}
+            if(c.adapter==ScopedThousandCuts.INPUT){
+                stop=true;
+                if(s.failed||!castEntity(e,c.adapter)||!mobile(e)||c.level.get()!=l||!Objects.equals(c.owner,owner(e))
+                    ||i==null||i!=c.instance.get()||i.getSkill()!=h.getSkill()||!valid(e,t,c.adapter.role())
+                    ||!c.slot.temporary()||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()
+                    ||!storage.getHeldSkills().contains(h)||l.getGameTime()-c.started>9)return false;
+                boolean keep=c.slot.perform(e,i,0,()->ScopedThousandCuts.hold(e,t,i,c.slot.index(),h.getDuration(),
+                    ()->i.onHeld(e,h.getDuration(),0),()->i.onRelease(e,h.getDuration(),c.slot.index(),0)));
+                stop=!keep;return keep;
+            }
+            if(c.adapter==ScopedCometAzur.INPUT){
+                stop=true;
+                if(s.failed||!castEntity(e,c.adapter)||!mobile(e)||c.level.get()!=l||!Objects.equals(c.owner,owner(e))
+                    ||i==null||i!=c.instance.get()||i.getSkill()!=h.getSkill()||!valid(e,t,c.adapter.role())
+                    ||!c.slot.temporary()||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()
+                    ||!storage.getHeldSkills().contains(h)||l.getGameTime()-c.started>63)return false;
+                boolean keep=c.slot.perform(e,i,0,()->ScopedCometAzur.held(e,t,i,c.slot.index(),h.getDuration(),
+                    ()->i.onHeld(e,h.getDuration(),0)));
+                stop=!keep;return keep;
+            }
+            if(!Settings.enabled||s.failed||!castEntity(e,c.adapter)||!mobile(e)||c.level.get()!=e.level()||!Objects.equals(c.owner,owner(e))||i==null||i!=c.instance.get()||i.getSkill()!=h.getSkill()||!valid(e,t,c.adapter.role())||!ready(e,i,c.adapter)||!affordable(e,t,i,c.adapter)||!aimCheck(e,t,i,c.adapter)||e.level().getGameTime()-c.started>(c.adapter==ScopedNightmareRadial.TREMOUR?244:ScopedCoreClouds.extendedWindup(c.adapter,220)?224:220)||(c.prepared()!=null&&!c.prepared().present(e))){stop=true;return false;}
+            var defenseFoe=c.defenseFoe==null?null:c.defenseFoe.get();
+            if((c.adapter instanceof HybridForms||c.adapter instanceof ScopedDualDragonForms||c.adapter instanceof ScopedNightmareHybrids||c.adapter==ScopedCoreClouds.ANTI_SHOCK)&&(defenseFoe==null||e.getTarget()!=defenseFoe)){stop=true;return false;}
+            if(!ScopedCoreClouds.antiWindupCurrent(e,i,c.adapter)){stop=true;return false;}
+            if(c.adapter==NativeRestraint.COFFIN&&(defenseFoe==null||GrimoireCoffin.threat(e)!=defenseFoe)){stop=true;return false;}
+            int cast=c.adapter.castTicks(e,i);if(cast<0||cast>200&&(c.adapter!=ScopedNightmareRadial.TREMOUR||cast!=240)&&!ScopedCoreClouds.extendedWindup(c.adapter,cast)){stop=true;return false;}
+            if (c.adapter == SpiritPulse.INPUT || c.adapter==MysticPulse.INPUT) {
+                // Only duration zero is paid. Never continue into subsequent held ticks.
+                stop=true;
+                if (h.getDuration()==0 && h.getMode()==0 && h.getKeyNumber()==c.slot.index()
+                        && l.getGameTime()-c.started<=2 && storage.getHeldSkills().contains(h)) {
+                    var context=new FieldInput(e,t,i,c.owner);
+                    c.slot.perform(e,i,0,()->c.adapter==MysticPulse.INPUT?MysticPulse.run(context,c.slot.index()):SpiritPulse.run(context,c.slot.index()));
+                }
+                return false;
+            }
+            if(c.adapter==ScopedCoreThunder.INPUT&&h.getDuration()<cast){
+                stop=true;
+                if(!c.slot.temporary()||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()||!storage.getHeldSkills().contains(h))return false;
+                boolean keep=c.slot.perform(e,i,0,()->ScopedCoreThunder.hold(e,t,i,c.slot.index(),h.getDuration(),()->i.onHeld(e,h.getDuration(),0)));
+                stop=!keep;return keep;
+            }
+            if(c.adapter instanceof ScopedHazyPetals r&&h.getDuration()<cast){
+                stop=true;
+                if(!c.slot.temporary()||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()||!storage.getHeldSkills().contains(h))return false;
+                boolean keep=c.slot.perform(e,i,0,()->ScopedHazyPetals.hold(r,e,t,i,c.slot.index(),h.getDuration(),
+                    ()->i.onHeld(e,h.getDuration(),0)));
+                stop=!keep;return keep;
+            }
+            if(c.adapter==ScopedNativeShields.AURA){
+                stop=true;
+                if(c.slot.temporary()&&h.getMode()==0&&h.getDuration()==0&&h.getKeyNumber()==c.slot.index()&&storage.getHeldSkills().contains(h))
+                    c.slot.perform(e,i,0,()->ScopedNativeShields.deploy(ScopedNativeShields.AURA,e,t,i,c.slot.index(),()->i.onHeld(e,0,0)));
+                return false; // The separately creating native release variant is not admitted.
+            }
+            if(c.adapter instanceof ScopedCoreBeams beam){
+                stop=true;
+                if(!c.slot.temporary()||h.getMode()!=beam.mode()||h.getKeyNumber()!=c.slot.index()||!storage.getHeldSkills().contains(h))return false;
+                boolean keep=c.slot.perform(e,i,beam.mode(),()->ScopedCoreBeams.hold(beam,e,t,i,c.slot.index(),h.getDuration(),
+                    ()->i.onHeld(e,h.getDuration(),beam.mode())));
+                stop=!keep;return keep;
+            }
+            if(c.adapter==SpiritStagSolarBeam.INPUT){
+                stop=true;
+                if(h.getDuration()>cast||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()||!storage.getHeldSkills().contains(h))return false;
+                boolean keep=c.slot.perform(e,i,0,()->SpiritStagSolarBeam.hold(e,t,i,h.getDuration(),()->i.onHeld(e,h.getDuration(),0)));
+                stop=!keep;return keep;
+            }
+            if(c.adapter==OriginsHeldFields.INPUT){
+                stop=true;
+                if(c.slot.temporary()&&t instanceof Mob foe&&h.getDuration()==0&&h.getMode()==0&&h.getKeyNumber()==c.slot.index()
+                    &&storage.getHeldSkills().contains(h)&&l.getGameTime()-c.started<=2) {
+                    c.slot.perform(e,i,0,()->OriginsHeldFields.pulse(e,foe,i,h.getDuration(),
+                        ()->i.onHeld(e,h.getDuration(),0),()->storage.handleSkillRelease(i,c.slot.index(),0,true)));
+                }
+                return false;
+            }
+            if(c.adapter==StagnatorPulse.INPUT){
+                stop=true;
+                if(t instanceof Mob foe&&h.getDuration()==0&&h.getMode()==0&&h.getKeyNumber()==c.slot.index()
+                        &&storage.getHeldSkills().contains(h)) {
+                    boolean keep=c.slot.perform(e,i,0,()->StagnatorPulse.pulse(e,foe,i,h.getDuration(),
+                        ()->i.onHeld(e,h.getDuration(),0),()->storage.handleSkillRelease(i,c.slot.index(),0,true)));
+                    stop=!keep;return keep;
+                }
+                return false;
+            }
+            if(c.adapter==AquaFrogRain.INPUT){
+                stop=true;
+                if(t instanceof Mob foe&&h.getDuration()<=cast&&h.getMode()==0&&h.getKeyNumber()==c.slot.index()
+                        &&storage.getHeldSkills().contains(h)) {
+                    boolean keep=c.slot.perform(e,i,0,()->AquaFrogRain.pulse(e,foe,i,h.getDuration(),
+                        ()->i.onHeld(e,h.getDuration(),0),()->storage.handleSkillRelease(i,c.slot.index(),0,true)));
+                    stop=!keep;return keep;
+                }
+                return false;
+            }
+            if(c.adapter instanceof NativeRecoveryPulses route){
+                stop=true;
+                if(!c.slot.temporary()||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()
+                   ||!storage.getHeldSkills().contains(h)||l.getGameTime()-c.started>NativeRecoveryPulses.LIMIT+2
+                   ||t!=e&&defenseFoe==null)return false;
+                boolean keep=c.slot.perform(e,i,0,()->route.hold(e,t,defenseFoe,i,c.slot.index(),h.getDuration(),
+                    ()->i.onHeld(e,h.getDuration(),0)));
+                stop=!keep;return keep;
+            }
+            if(c.adapter instanceof ScopedBattlewillHolds rule){
+                stop=true;
+                if(h.getMode()!=0||h.getKeyNumber()!=c.slot.index()||!storage.getHeldSkills().contains(h))return false;
+                boolean keep=c.slot.perform(e,i,0,()->ScopedBattlewillHolds.hold(rule,e,t,i,c.slot.index(),h.getDuration(),
+                    ()->i.onHeld(e,h.getDuration(),0)));
+                stop=!keep;return keep;
+            }
             boolean channel=NightmaresSupport.channelHeal(c.adapter);
             int limit=channel?NightmaresSupport.WATERS_PULSE_LIMIT:Math.max(1,cast);
             if(h.getDuration()<limit){
-                boolean keep=c.slot.perform(e,i,c.adapter.mode(),()->i.onHeld(e,h.getDuration(),c.adapter.mode()));
+                if(c.adapter instanceof ScopedLavaAssault||NightmaresQueuedFields.acid(c.adapter)||c.adapter==ScopedChantedSteel.INPUT&&ScopedChantedSteel.logsKey(i)){
+                    stop=true;
+                    if(!c.slot.temporary()||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()||!storage.getHeldSkills().contains(h))return false;
+                    boolean keep=c.slot.perform(e,i,0,()->ScopedAcidChant.hold(e,t,i,c.slot.index(),h.getDuration(),()->i.onHeld(e,h.getDuration(),0)));
+                    stop=!keep;return keep;
+                }
+                if((c.adapter==SlayerZones.INPUT||c.adapter==SlayerBursts.INPUT||c.adapter==ScopedGravitySingularity.INPUT)&&ScopedGoldDevilCharge.charged(i)){
+                    stop=true;
+                    if(!c.slot.temporary()||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()||!storage.getHeldSkills().contains(h))return false;
+                    boolean keep=c.slot.perform(e,i,0,()->ScopedGoldDevilCharge.hold(e,t,i,c.slot.index(),h.getDuration(),()->i.onHeld(e,h.getDuration(),0)));
+                    stop=!keep;return keep;
+                }
+                if(GrimoireBursts.tracked(c.adapter)&&GrimoireBursts.chargedDragonChant(i)){
+                    stop=true;
+                    if(!c.slot.temporary()||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()||!storage.getHeldSkills().contains(h))return false;
+                    boolean keep=c.slot.perform(e,i,0,()->GrimoireBursts.holdFire(e,t,i,c.slot.index(),h.getDuration(),
+                        ()->i.onHeld(e,h.getDuration(),0)));
+                    stop=!keep;return keep;
+                }
+                if(c.adapter==ScopedRequip.INPUT){
+                    stop=true;
+                    if(!c.slot.temporary()||h.getMode()!=0||h.getKeyNumber()!=c.slot.index()||!storage.getHeldSkills().contains(h))return false;
+                    boolean keep=c.slot.perform(e,i,0,()->ScopedRequip.hold(e,t,i,c.slot.index(),h.getDuration(),()->i.onHeld(e,h.getDuration(),0)));
+                    stop=!keep;return keep;
+                }
+                boolean keep=c.slot.perform(e,i,c.adapter.mode(),()->c.adapter==SpiderCarapace.INPUT?SpiderCarapace.hold(e,i,h):c.adapter.projectile()&&ScopedCutShots.isCannon(i)
+                    ?ScopedCutShots.holdCharge(e,t,i,c.slot.index(),h.getDuration(),()->i.onHeld(e,h.getDuration(),0)):i.onHeld(e,h.getDuration(),c.adapter.mode()));
                 stop=!keep;return keep;
             }
             if(channel){stop=true;return false;} // Channel pulses are native held effects, not a release cast.
             float before=t.getHealth();var targetExistence=TensuraStorages.getExistenceFrom(t);double spiritBefore=targetExistence==null?0:targetExistence.getSpiritualHealth();stop=true;
-            if (!release(storage,e,i,t,c.adapter,c.slot,c.prepared())) return false;
+            if (!release(storage,e,i,t,c.adapter,c.slot,c.prepared(),defenseFoe)) return false;
             if(c.prepared()!=null)c.prepared().confirmLaunch();
+            if(SerpentLance.species(e,i))SerpentLance.spent(e);
             if(c.adapter.role()==AciApi.Role.BUFF&&i.onCoolDown(c.adapter.mode()))s.lastBuff=l.getGameTime();
-            if(!c.adapter.projectile()&&!ScopedFields.tracked(c.adapter)&&!NightmaresLances.delayed(c.adapter)&&!NightmaresHammers.delayed(c.adapter)&&!NightmaresFloors.delayed(c.adapter)&&!NightmaresCannons.delayed(c.adapter)&&!NightmaresGeysers.delayed(c.adapter)&&!NightmaresBows.delayed(c.adapter)&&!NightmaresSaucers.delayed(c.adapter)&&!NightmaresUnlimited.delayed(c.adapter)){
+            if(c.adapter!=SlayerHolds.INPUT&&c.adapter!=DemonChannels.INPUT&&c.adapter!=SlayerChannels.INPUT&&c.adapter!=ScopedDevilZeroth.INPUT&&c.adapter!=ScopedGravitySingularity.INPUT&&c.adapter!=ScopedGravityGodOrbit.INPUT&&c.adapter!=ScopedCoreCube.INPUT&&c.adapter!=ScopedNativeLightVolley.SOLAR&&c.adapter!=ScopedBloodTechniques.DISCS&&c.adapter!=ScopedBloodTechniques.METEOR&&!(c.adapter instanceof ScopedGraceZones)&&c.adapter!=ScopedIceEagles.INPUT&&!(c.adapter instanceof ScopedLegacyIceDragon)&&!(c.adapter instanceof SlayerVolley)&&c.adapter!=ScopedWoodFields.INPUT&&c.adapter!=ScopedRequip.INPUT&&!c.adapter.projectile()&&!SlayerMarks.delayed(c.adapter)&&!ScopedFields.tracked(c.adapter)&&!NightmaresLances.delayed(c.adapter)&&!NightmaresHammers.delayed(c.adapter)&&!NightmaresFloors.delayed(c.adapter)&&!NightmaresCannons.delayed(c.adapter)&&!NightmaresGeysers.delayed(c.adapter)&&!NightmaresBows.delayed(c.adapter)&&!NightmaresSaucers.delayed(c.adapter)&&!NightmaresUnlimited.delayed(c.adapter)){
                 if(c.adapter.role()==AciApi.Role.DAMAGE){var after=TensuraStorages.getExistenceFrom(t);double spiritAfter=after==null?spiritBefore:after.getSpiritualHealth();boolean effective=t.getHealth()<before||spiritAfter<spiritBefore||!t.isAlive();if(effective||i.onCoolDown(c.adapter.mode()))observe(e,s,i,c.adapter.mode(),t.getUUID(),effective);}
                 else if(c.adapter.role()==AciApi.Role.CONTROL){Boolean result=c.adapter.observedControl(t);if(result!=null&&(result||i.onCoolDown(c.adapter.mode())))observe(e,s,i,c.adapter.mode(),t.getUUID(),result);}
             }
             if(Settings.debug&&s.logged.size()<64){ResourceLocation marker=ResourceLocation.fromNamespaceAndPath("tensura_aci","released/"+c.id.getNamespace()+"/"+c.id.getPath()+"/"+c.adapter.mode());if(s.logged.add(marker))LOG.log(System.Logger.Level.INFO,"ACI native release requested: "+c.id+" mode="+c.adapter.mode()+" mob="+e.getUUID()+" cooldown="+i.getCoolDown(c.adapter.mode()));}
             return false;
-        }catch(RuntimeException|LinkageError ex){stop=true;disable(e,s,ex);return false;}finally{if(stop){c.finish();s.cast=null;s.next=e.level().getGameTime()+40;}input.restore(e,c.adapter);BUDGETS.computeIfAbsent(l,k->new DecisionBudget(tick)).recordHold(tick,System.nanoTime()-started);}
+        }catch(RuntimeException|LinkageError ex){stop=true;disable(e,s,ex);return false;}finally{if(stop){if(c.adapter==ScopedChargedFlight.INPUT)ScopedChargedFlight.finish(e);if(c.adapter instanceof ScopedLavaAssault||NightmaresQueuedFields.acid(c.adapter)||c.adapter==ScopedChantedSteel.INPUT&&ScopedChantedSteel.logsKey(c.instance.get()))ScopedAcidChant.finish(e);if(c.adapter==DemonChannels.INPUT)DemonChannels.finishGok(e,c.instance.get());if(c.adapter==ScopedNativeLightVolley.SOLAR)ScopedNativeLightVolley.finishPreparation(e,c.instance.get());if(c.adapter==ScopedBloodTechniques.DISCS||c.adapter==ScopedBloodTechniques.METEOR)ScopedBloodTechniques.finishPreparation(e,c.instance.get());if(c.adapter==ScopedThunderOrb.INPUT)ScopedThunderOrb.abandon(e);if(c.adapter instanceof ScopedChargeLances)ScopedChargeLances.abandon(e);if(c.adapter instanceof ScopedBlizzardFields)ScopedBlizzardFields.abandon(e);if(c.adapter instanceof ScopedFlameJails)ScopedFlameJails.abandon(e);if(c.adapter instanceof ScopedAspectualJails)ScopedAspectualJails.abandon(e);if(GrimoireBursts.tracked(c.adapter))GrimoireBursts.finishFireHold(e,c.instance.get());if(c.adapter==SlayerZones.INPUT||c.adapter==SlayerBursts.INPUT||c.adapter==SlayerRushes.INPUT||c.adapter==ScopedGravitySingularity.INPUT)ScopedGoldDevilCharge.finish(e,c.instance.get());ScopedCoreClouds.finishAntiWindup(e,c.adapter);if(c.adapter.projectile()&&ScopedCutShots.isCannon(c.instance.get()))ScopedCutShots.finishCharge(e,c.instance.get());if(c.adapter instanceof ScopedBattlewillHolds)ScopedBattlewillHolds.finish(e);if(c.adapter==SpiderCarapace.INPUT)SpiderCarapace.finish(e,c.instance.get(),h);finishMysticismBreath(c,e,storage,h);finishComet(c,e,h);if(c.adapter==ScopedThousandCuts.INPUT)ScopedThousandCuts.finish(e,c.instance.get(),h.getDuration());if(c.adapter instanceof ScopedHazyPetals)ScopedHazyPetals.finish(e,c.instance.get());c.finish();s.cast=null;s.next=e.level().getGameTime()+40;}input.restore(e,c.adapter);BUDGETS.computeIfAbsent(l,k->new DecisionBudget(tick)).recordHold(tick,System.nanoTime()-started);}
     }
     static void projectileOutcome(Mob e,LivingEntity target,ResourceLocation id,boolean effective){
         delayedOutcome(e,target,id,effective,"projectile");
@@ -656,8 +1463,9 @@ public final class Combat {
     }
     static void blackLightningOutcome(Mob actor,LivingEntity target,ManasSkillInstance skill,boolean effective){
         var storage=SkillAPI.getSkillsFrom(actor);
-        if(storage!=null&&storage.getSkill(BlackLightningPress.ID).orElse(null)==skill)
-            delayedOutcome(actor,target,BlackLightningPress.ID,effective,"bolt");
+        var id=skill.getSkillId();
+        if(storage!=null&&id!=null&&(BlackLightningPress.ID.equals(id)||MysticLightningRoutes.lane(skill)!=null||ScopedCoreThunder.matches(skill))&&storage.getSkill(id).orElse(null)==skill)
+            delayedOutcome(actor,target,id,effective,"bolt");
     }
     static void gravityFieldOutcome(Mob actor,LivingEntity target,ManasSkillInstance skill){
         var state=STATES.get(actor);
@@ -665,6 +1473,12 @@ public final class Combat {
         if(state!=null&&!state.failed&&Settings.enabled&&eligibleEntity(actor)&&storage!=null
             &&storage.getSkill(GravitySelf.ID).orElse(null)==skill)
             observe(actor,state,skill,GravityArea.MODE,target.getUUID(),true);
+    }
+    static void woodFieldOutcome(Mob actor,LivingEntity target,ManasSkillInstance skill){
+        if(ScopedWoodFields.adapter(skill)!=null)delayedOutcome(actor,target,skill.getSkillId(),true,"wood_field");
+    }
+    static void requipOutcome(Mob actor,LivingEntity target,ManasSkillInstance skill){
+        if(ScopedRequip.adapter(skill)!=null)delayedOutcome(actor,target,skill.getSkillId(),true,"requip");
     }
     private static void delayedOutcome(Mob e,LivingEntity target,ResourceLocation id,boolean effective,String kind){
         if(!(e.level() instanceof ServerLevel l)||!l.getServer().isSameThread())return;

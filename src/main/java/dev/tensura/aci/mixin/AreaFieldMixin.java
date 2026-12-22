@@ -3,6 +3,7 @@ package dev.tensura.aci.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.tensura.aci.ScopedFields;
+import dev.tensura.aci.OriginsHeldFields;
 import io.github.manasmods.tensura.entity.magic.field.AreaField;
 import io.github.manasmods.tensura.entity.TensuraProjectile;
 import net.minecraft.nbt.CompoundTag;
@@ -24,17 +25,19 @@ import net.minecraft.world.entity.LivingEntity;
 public abstract class AreaFieldMixin extends TensuraProjectile {
     protected AreaFieldMixin(EntityType<? extends Projectile> type,Level level){super(type,level);}
 
-    @Override public boolean shouldBeSaved(){return !ScopedFields.marked(this)&&super.shouldBeSaved();}
-    @Override public boolean saveAsPassenger(CompoundTag tag){return !ScopedFields.marked(this)&&super.saveAsPassenger(tag);}
+    @Override public boolean shouldBeSaved(){return !ScopedFields.marked(this)&&!OriginsHeldFields.marked(this)&&!dev.tensura.aci.ScopedCoreClouds.marked(this)&&super.shouldBeSaved();}
+    @Override public boolean saveAsPassenger(CompoundTag tag){return !ScopedFields.marked(this)&&!OriginsHeldFields.marked(this)&&!dev.tensura.aci.ScopedCoreClouds.marked(this)&&super.saveAsPassenger(tag);}
 
     @Inject(method="tick",at=@At("HEAD"),cancellable=true)
     private void aci$discardGravity(CallbackInfo ci){
         AreaField field=(AreaField)(Object)this;
-        if(field instanceof GravityField&&ScopedFields.discardOrphan(field))ci.cancel();
+        if(!OriginsHeldFields.tick(field)){ci.cancel();return;}
+        if((field instanceof GravityField||field instanceof io.github.manasmods.tensura.entity.magic.field.ShadowBindHands)&&ScopedFields.discardOrphan(field))ci.cancel();
     }
 
     @WrapOperation(method="hitTarget",at=@At(value="INVOKE",target="Lio/github/manasmods/tensura/entity/magic/field/AreaField;applyEffect(Lnet/minecraft/world/entity/LivingEntity;Z)V"))
     private void aci$gravityPulse(AreaField field,LivingEntity target,boolean instant,Operation<Void> original){
+        if(!dev.tensura.aci.ScopedCoreClouds.allow(field,target))return;
         if(field instanceof GravityField)ScopedFields.gravityPulse(field,target,()->original.call(field,target,instant));
         else original.call(field,target,instant);
     }

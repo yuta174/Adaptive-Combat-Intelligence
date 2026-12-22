@@ -15,6 +15,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import io.github.manasmods.tensura.entity.monster.BladeTigerEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -37,7 +38,7 @@ public final class DirectVoiceCannon {
         final Mob actor;
         final LivingEntity target;
         final ManasSkillInstance skill;
-        boolean entered,attempted;
+        boolean entered,attempted,charged,bill;
         SourceConfig config;
         Tuning tuning;
         Sample sample;
@@ -82,8 +83,19 @@ public final class DirectVoiceCannon {
         return source==null?null:source.forMastery(skill.isMastered(actor));
     }
 
+    // Blade Tiger stock fight goals already own the learned Voice Cannon.
+    static boolean stockOwns(Mob actor,ManasSkillInstance skill) {
+        return actor instanceof BladeTigerEntity && ID.equals(skill.getSkillId());
+    }
+
     static boolean pollReady(Mob actor,ManasSkillInstance skill) {
-        return Settings.directSkills && exact(skill) && tuning(actor,skill)!=null && canSpeak(actor);
+        if(!exact(skill)||!canSpeak(actor))return false;
+        if(stockOwns(actor,skill))return historicalTigerTuning(tuning(actor,skill))&&BladeTigerVoice.candidate(actor,skill);
+        return Settings.directSkills&&tuning(actor,skill)!=null;
+    }
+
+    private static boolean historicalTigerTuning(Tuning t){
+        return t!=null&&t.mp==500&&t.cooldown==3&&(t.range==15&&t.damage==20||t.range==20&&t.damage==30);
     }
 
     private static boolean canSpeak(Mob actor) {
@@ -155,15 +167,41 @@ public final class DirectVoiceCannon {
         var c=scope(actor);
         if(c==null)return true;
         if (c.entered || c.skill!=skill || mode!=0 || !pollReady(c.actor,skill)) return false;
+        if(stockOwns(c.actor,skill)&&(!liveTiger(c,skill,mode,true)
+                ||selectedSample(c.actor,c.target,15)==null))return false;
         c.config=sourceConfig();
-        if(c.config==null)return false;
+        if(c.config==null||stockOwns(c.actor,skill)&&(!historicalTigerTuning(c.config.forMastery(false))
+                ||!historicalTigerTuning(c.config.forMastery(true))
+                ||c.config.range!=15||c.config.masteredRange!=20))return false;
         c.entered=true;
         return true;
     }
 
     private static boolean live(Cast c,ManasSkillInstance skill,int mode) {
+        if(stockOwns(c.actor,skill))return c.entered&&c.charged&&liveTiger(c,skill,mode,false);
         return c.entered && c.skill==skill && mode==0 && Settings.directSkills && canSpeak(c.actor)
             && basicTarget(c.target) && Combat.authorizesDirectPress(c.actor,c.target,skill,mode);
+    }
+
+    private static boolean liveTiger(Cast c,ManasSkillInstance skill,int mode,boolean beforePayment){
+        return c.skill==skill&&mode==0&&canSpeak(c.actor)&&historicalTigerTuning(tuning(c.actor,skill))
+            &&(!beforePayment||!skill.isMastered(c.actor))
+            &&BladeTigerVoice.ready(c.actor,c.target,skill,beforePayment,c.charged)
+            &&Combat.authorizesDirectPress(c.actor,c.target,skill,mode);
+    }
+
+    public static boolean debit(LivingEntity actor,ManasSkillInstance skill,int mode,BooleanSupplier nativeDebit){
+        var c=scope(actor);
+        if(c==null||!stockOwns(c.actor,c.skill))return nativeDebit.getAsBoolean();
+        if(c.bill||!c.entered||!liveTiger(c,skill,mode,true)||!c.config.equals(sourceConfig())
+                ||selectedSample(c.actor,c.target,15)==null)return true;
+        c.bill=true;
+        var data=TensuraStorages.getExistenceFrom(actor);
+        double mp=data.getMagicule(), aura=data.getAura();
+        if(nativeDebit.getAsBoolean())return true;
+        c.charged=Math.abs(mp-data.getMagicule()-500)<.0001&&aura==data.getAura();
+        BladeTigerVoice.spent(c.actor);
+        return !c.charged;
     }
 
     public static boolean afterMastery(LivingEntity actor,ManasSkillInstance skill,int mode) {
@@ -178,6 +216,7 @@ public final class DirectVoiceCannon {
     }
 
     private static boolean unchanged(Cast c,ManasSkillInstance skill,int mode) {
+        if(stockOwns(c.actor,skill)&&skill.getCoolDown(0)!=3)return false;
         if(c.sample==null || !live(c,skill,mode) || !c.config.equals(sourceConfig())
                 || !c.tuning.equals(c.config.forMastery(skill.isMastered(c.actor)))) return false;
         if(!(c.actor.level() instanceof ServerLevel level)

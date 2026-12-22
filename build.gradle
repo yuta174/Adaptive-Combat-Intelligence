@@ -1,10 +1,11 @@
 plugins { id 'base' }
 
 group = 'dev.tensura'
-version = '0.1.102-wind-250-lab'
+version = '0.1.253-scoped-school-shots-lab'
 
 // The NeoForge installer supplies the exact patched, named production classes.
 def runtime = providers.gradleProperty('neoForgeServer')
+def neoForgeVersion = providers.gradleProperty('neoForgeVersion').orElse('21.1.250')
 def addons = providers.gradleProperty('compileAddons').orElse('deps')
 def classes = layout.buildDirectory.dir('classes/aci')
 def release = layout.buildDirectory.file("libs/tensura_aci-${version}.jar")
@@ -12,7 +13,7 @@ def moduleDir = layout.buildDirectory.dir('deps/manas')
 def javaPaths = fileTree('src/main/java') { include '**/*.java' }
 
 def patched = runtime.map {
-    file("${it}/libraries/net/neoforged/neoforge/21.1.262/neoforge-21.1.262-server.jar")
+    file("${it}/libraries/net/neoforged/neoforge/${neoForgeVersion.get()}/neoforge-${neoForgeVersion.get()}-server.jar")
 }
 def libraries = runtime.map { fileTree("${it}/libraries") { include '**/*.jar' } }
 def mixinExtrasModules = runtime.map { fileTree("${it}/modules") { include 'mixinextras-neoforge-*.jar' } }
@@ -32,7 +33,7 @@ tasks.register('extractManasModules', Sync) {
 
 tasks.register('compileAci', Exec) {
     if (!runtime.isPresent()) {
-        throw new GradleException('Set -PneoForgeServer to an installed NeoForge 21.1.262 production server directory.')
+        throw new GradleException('Set -PneoForgeServer to an installed NeoForge production server directory matching -PneoForgeVersion (default 21.1.250).')
     }
     dependsOn 'extractManasModules'
     def classpath = files(patched, libraries, mixinExtrasModules, compileAddons, serverMods, fileTree(moduleDir))
@@ -40,7 +41,7 @@ tasks.register('compileAci', Exec) {
     outputs.dir(classes)
     doFirst {
         if (JavaVersion.current() != JavaVersion.VERSION_21) throw new GradleException('Run Gradle with a Java 21 JDK.')
-        if (!patched.get().isFile()) throw new GradleException('The patched NeoForge 21.1.262 server JAR was not found.')
+        if (!patched.get().isFile()) throw new GradleException('The requested patched NeoForge server JAR was not found.')
         delete classes
         classes.get().asFile.mkdirs()
         commandLine new File(System.getProperty('java.home'), 'bin/java'), '-m', 'jdk.compiler/com.sun.tools.javac.Main',
@@ -49,13 +50,35 @@ tasks.register('compileAci', Exec) {
     }
 }
 
+def modMetadata = layout.projectDirectory.file('src/main/resources/META-INF/neoforge.mods.toml')
+def modVersionLine = "version=\"${version}\""
+def checkedModIdentity = tasks.register('verifyModIdentity') {
+    inputs.file(modMetadata)
+    inputs.property('artifactVersion', version.toString())
+    doLast {
+        def lines = modMetadata.asFile.readLines().findAll { it.trim().startsWith('version=') }
+        if (lines != [modVersionLine]) {
+            throw new GradleException("NeoForge mod identity must agree with Gradle: expected ${modVersionLine}; got ${lines}.")
+        }
+    }
+}
+
 tasks.register('aciJar', Jar) {
-    dependsOn 'compileAci'
+    dependsOn 'compileAci', checkedModIdentity
     archiveFileName = release.get().asFile.name
     destinationDirectory = layout.buildDirectory.dir('libs')
     from classes
     from 'src/main/resources'
     preserveFileTimestamps = false
     reproducibleFileOrder = true
+    doLast {
+        def jarFile = archiveFile.get().asFile
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            def metadata = zip.getEntry('META-INF/neoforge.mods.toml')
+            if (metadata == null || zip.getInputStream(metadata).getText('UTF-8') != modMetadata.asFile.getText('UTF-8')) {
+                throw new GradleException("Embedded NeoForge identity differs from validated source metadata in ${jarFile.name}.")
+            }
+        }
+    }
 }
 tasks.named('assemble') { dependsOn 'aciJar' }

@@ -21,7 +21,11 @@ abstract class HeatWaveCastMixin {
     }
     @Inject(method="onHeld",at=@At("HEAD"),cancellable=true)
     private void aci$noStormInsidePress(ManasSkillInstance skill,LivingEntity actor,int ticks,int mode,CallbackInfoReturnable<Boolean> cir){
-        if(HeatWavePress.scoped(actor))cir.setReturnValue(false);
+        if(HeatWavePress.scoped(actor)||!dev.tensura.aci.ShizuHeatStorm.hold(actor,skill,ticks,mode))cir.setReturnValue(false);
+    }
+    @WrapOperation(method="onHeld",at=@At(value="INVOKE",target="Lio/github/manasmods/tensura/util/EnergyHelper;isOutOfEnergy(Lnet/minecraft/world/entity/LivingEntity;Lio/github/manasmods/manascore/skill/api/ManasSkillInstance;I)Z"))
+    private boolean aci$stormDebit(LivingEntity a,ManasSkillInstance i,int mode,Operation<Boolean> orig){
+        return dev.tensura.aci.ShizuHeatStorm.debit(a,i,mode,()->orig.call(a,i,mode));
     }
     @WrapOperation(method="onPressed",at=@At(value="INVOKE",
         target="Lio/github/manasmods/tensura/util/EnergyHelper;isOutOfEnergy(Lnet/minecraft/world/entity/LivingEntity;Lio/github/manasmods/manascore/skill/api/ManasSkillInstance;I)Z"))

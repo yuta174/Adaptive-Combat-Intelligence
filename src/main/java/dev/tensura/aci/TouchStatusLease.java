@@ -36,7 +36,8 @@ public final class TouchStatusLease {
     public enum Kind {
         FATAL("tensura_aci_fatal_poison_v1",TouchContact.POISON_ID,PoisonSkill.class),
         CORROSION("tensura_aci_corrosion_v1",TouchContact.CORROSION_ID,CorrosionSkill.class),
-        WITHER("tensura_aci_corrosion_wither_v1",TouchContact.CORROSION_ID,CorrosionSkill.class);
+        WITHER("tensura_aci_corrosion_wither_v1",TouchContact.CORROSION_ID,CorrosionSkill.class),
+        MYSTIC_CORROSION("tensura_aci_mystic_corrosion_v1",ScopedMysticToxins.ID,null);
         final String mark;
         final ResourceLocation skillId;
         final Class<? extends ManasSkill> skillClass;
@@ -46,14 +47,14 @@ public final class TouchStatusLease {
         public Holder<MobEffect> type(){
             return switch(this){
                 case FATAL -> TensuraMobEffects.getReference(TensuraMobEffects.FATAL_POISON);
-                case CORROSION -> TensuraMobEffects.getReference(TensuraMobEffects.CORROSION);
+                case CORROSION,MYSTIC_CORROSION -> TensuraMobEffects.getReference(TensuraMobEffects.CORROSION);
                 case WITHER -> MobEffects.WITHER;
             };
         }
         ResourceKey<DamageType> damage(){
             return switch(this){
                 case FATAL -> TensuraDamageTypes.FATAL_POISON;
-                case CORROSION -> TensuraDamageTypes.CORROSION;
+                case CORROSION,MYSTIC_CORROSION -> TensuraDamageTypes.CORROSION;
                 case WITHER -> DamageTypes.WITHER;
             };
         }
@@ -61,10 +62,13 @@ public final class TouchStatusLease {
             return switch(this){
                 case FATAL -> Settings.fatalPoison;
                 case CORROSION -> Settings.corrosion;
+                case MYSTIC_CORROSION -> ScopedMysticToxins.enabled();
                 case WITHER -> Settings.corrosionWither;
             };
         }
-        boolean matchesMastery(ManasSkillInstance skill,LivingEntity actor){return skill.isMastered(actor)==(this!=WITHER);}
+        boolean mystic(){return this==MYSTIC_CORROSION;}
+        boolean matchesSkill(ManasSkill skill){return skill!=null&&(mystic()?ScopedMysticToxins.nativeKind(skill)==this:skill.getClass()==skillClass);}
+        boolean matchesMastery(ManasSkillInstance skill,LivingEntity actor){return mystic()||skill.isMastered(actor)==(this!=WITHER);}
         float amount(int amplifier){return this==WITHER?1f:2f*(amplifier+1);}
         boolean matchesSource(DamageSource source,Mob actor,LivingEntity victim){
             return this==WITHER?source==victim.damageSources().wither()&&source.getEntity()==null&&source.getDirectEntity()==null
@@ -87,7 +91,7 @@ public final class TouchStatusLease {
             this.owner=owner;this.authority=authority;
         }
     }
-    public record Merge(Kind kind,CompoundTag former,int amplifier,int duration,boolean incomingNative) {}
+    public record Merge(Kind kind,CompoundTag former,int amplifier,int duration,Kind incomingKind) {}
     public record Pulse(Kind kind,MobEffectInstance effect,Tag marker) {}
 
     private static TensuraMobEffectInstance meta(MobEffectInstance effect){return (TensuraMobEffectInstance)(Object)effect;}
@@ -100,14 +104,12 @@ public final class TouchStatusLease {
         if(effect==null)return null;
         var tag=meta(effect).tensura$getTag();
         if(tag==null)return null;
-        if(tag.contains(Kind.FATAL.mark)&&effect.is(Kind.FATAL.type()))return Kind.FATAL;
-        if(tag.contains(Kind.CORROSION.mark)&&effect.is(Kind.CORROSION.type()))return Kind.CORROSION;
-        if(tag.contains(Kind.WITHER.mark)&&effect.is(Kind.WITHER.type()))return Kind.WITHER;
+        for(var candidate:Kind.values())if(tag.contains(candidate.mark)&&effect.is(candidate.type()))return candidate;
         return null;
     }
     static boolean install(Kind kind,Mob actor,LivingEntity victim,ManasSkillInstance skill,int duration,int amp,UUID owner,
             BooleanSupplier authority,BooleanSupplier nativeHelper){
-        if(PENDING.get()!=null||!kind.enabled()||skill.getSkill().getClass()!=kind.skillClass||!kind.matchesMastery(skill,actor)||duration<1||duration>MAX_LIFE||amp<0||amp>1||!authority.getAsBoolean())return false;
+        if(PENDING.get()!=null||!kind.enabled()||!kind.matchesSkill(skill.getSkill())||!kind.matchesMastery(skill,actor)||duration<1||duration>MAX_LIFE||amp<0||amp>1||!authority.getAsBoolean())return false;
         var a=new Admission(kind,actor,victim,skill,duration,amp,owner,authority);
         PENDING.set(a);
         try{return nativeHelper.getAsBoolean();}
@@ -142,30 +144,33 @@ public final class TouchStatusLease {
         var kind=markedKind(current);
         if(kind==null||!incoming.is(kind.type()))return null;
         var original=meta(current).tensura$getTag();
-        return new Merge(kind,original.copy(),current.getAmplifier(),current.getDuration(),!marked(kind,incoming));
+        return new Merge(kind,original.copy(),current.getAmplifier(),current.getDuration(),markedKind(incoming));
     }
     public static void afterMerge(MobEffectInstance current,MobEffectInstance incoming,Merge previous){
         if(previous==null)return;
         var m=meta(current);
         String mark=previous.kind.mark;
-        boolean visibleRefresh=previous.incomingNative
-            && (incoming.getAmplifier()>previous.amplifier
+        boolean visibleRefresh=(incoming.getAmplifier()>previous.amplifier
                 || incoming.getAmplifier()==previous.amplifier&&previous.duration>=0
                     &&(incoming.isInfiniteDuration()||incoming.getDuration()>previous.duration))
-            && current.getAmplifier()==incoming.getAmplifier()&&current.getDuration()==incoming.getDuration();
-        var tag=m.tensura$getTag();
+                &&current.getAmplifier()==incoming.getAmplifier()&&current.getDuration()==incoming.getDuration();
+        var nativeTag=m.tensura$getTag();
+        var copy=nativeTag==null?new CompoundTag():nativeTag.copy();
+        for(var q:Kind.values())if(q.type().equals(previous.kind.type()))copy.remove(q.mark);
         if(visibleRefresh){
-            if(tag!=null&&tag.contains(mark)){var copy=tag.copy();copy.remove(mark);m.tensura$setTag(copy);}
-        }else if(tag==null||!tag.contains(mark)||!Objects.equals(tag.get(mark),previous.former.get(mark))){
-            var copy=tag==null?new CompoundTag():tag.copy();
-            copy.put(mark,previous.former.get(mark).copy());
-            m.tensura$setTag(copy);
-        }
+            var selected=previous.incomingKind;
+            var source=selected==null?null:meta(incoming).tensura$getTag();
+            if(selected!=null&&selected.type().equals(previous.kind.type())&&source!=null&&source.contains(selected.mark))
+                copy.put(selected.mark,source.get(selected.mark).copy());
+        }else if(previous.former.get(mark)!=null)copy.put(mark,previous.former.get(mark).copy());
+        m.tensura$setTag(copy);
     }
 
     /** Native unmarked effects bypass ACI policy, including after a real unmarked refresh. */
     public static Pulse capture(Kind kind,MobEffectInstance nativeInstance){
-        return marked(kind,nativeInstance)?new Pulse(kind,nativeInstance,meta(nativeInstance).tensura$getTag().get(kind.mark).copy()):null;
+        var selected=markedKind(nativeInstance);
+        return selected!=null&&(selected==kind||selected.mystic()&&selected.type().equals(kind.type()))
+            ?new Pulse(selected,nativeInstance,meta(nativeInstance).tensura$getTag().get(selected.mark).copy()):null;
     }
 
     public static boolean mayDamage(Pulse pulse,LivingEntity victim,DamageSource source,float amount){
@@ -174,7 +179,7 @@ public final class TouchStatusLease {
 
     public static boolean mayWear(Pulse pulse,LivingEntity victim,DamageSource source,int amount,
             EquipmentSlot slot,ItemStack item){
-        return pulse==null||pulse.kind==Kind.CORROSION&&amount==15*(pulse.effect.getAmplifier()+1)
+        return pulse==null||(pulse.kind==Kind.CORROSION||pulse.kind==Kind.MYSTIC_CORROSION)&&amount==15*(pulse.effect.getAmplifier()+1)
             &&victim.getItemBySlot(slot)==item&&!item.isEmpty()&&authorized(pulse,victim,source);
     }
 
@@ -184,7 +189,7 @@ public final class TouchStatusLease {
         var effect=victim.getEffect(kind.type());
         if(effect!=pulse.effect()||!marked(kind,effect)
                 ||!pulse.marker().equals(meta(effect).tensura$getTag().get(kind.mark)))return false;
-        if(!Settings.enabled||!Settings.touchSkills||!kind.enabled()||!ScopedFields.baseVersion()
+        if(!Settings.enabled||(!kind.mystic()&&!Settings.touchSkills)||!kind.enabled()||!ScopedFields.baseVersion()
                 ||!(victim instanceof Mob)||!victim.isAlive()||victim.isRemoved()
                 ||!BuiltInRegistries.ENTITY_TYPE.getKey(victim.getType()).getNamespace().equals("minecraft")
                 ||!kind.permits(victim)||RaceUtils.isSpiritual(victim)
@@ -205,12 +210,12 @@ public final class TouchStatusLease {
         UUID owner=tag.hasUUID("owner")?tag.getUUID("owner"):null;
         var slot=nativeMetadata.tensura$getSourceAbility();
         if(!actorId.equals(nativeMetadata.tensura$getSource())||slot==null||slot.getMode()!=0
-                ||slot.getSkill()==null||slot.getSkill().getClass()!=kind.skillClass
+                ||!kind.matchesSkill(slot.getSkill())
                 ||!(world.getEntity(actorId) instanceof Mob actor)||!kind.matchesSource(source,actor,victim)
                 ||!Objects.equals(Combat.owner(actor),owner)||!Combat.eligibleDelayedTouch(actor,victim))return false;
         var skills=SkillAPI.getSkillsFrom(actor);
         var skill=skills==null?null:skills.getSkill(kind.skillId).orElse(null);
-        return skill!=null&&skill.getSkill()==slot.getSkill()&&kind.matchesMastery(skill,actor)&&TouchContact.authorizedSkill(actor,skill);
+        return skill!=null&&skill.getSkill()==slot.getSkill()&&kind.matchesMastery(skill,actor)&&(kind.mystic()?ScopedMysticToxins.residue(actor,victim,skill,kind):TouchContact.authorizedSkill(actor,skill));
     }
 
     private TouchStatusLease(){}

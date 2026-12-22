@@ -1,4 +1,12 @@
+> **Unverified branch:** See [ACI source draft v181](DRAFT-v181.md) for scope and verification status. This is not a release.
+
 # Adaptive Combat Intelligence
+
+## Development branch 0.1.129
+
+[Native progression and casting setup](NATIVE-PROGRESSION.md) covers this branch. Java 21 compilation succeeded. Gameplay qualification is pending. Experimental features require explicit opt-in. The private offline Skeleton profile is omitted, so that optional path stays disabled. No binary release accompanies this branch.
+
+The release notes below apply to 0.1.102.
 
 Adaptive Combat Intelligence (ACI) lets eligible Tensura mobs cast supported skills they already possess. Tensura controls the native effects, requirements, cooldowns and costs.
 

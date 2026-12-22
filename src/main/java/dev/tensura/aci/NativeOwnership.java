@@ -37,6 +37,19 @@ final class NativeOwnership {
                 &&(owner==null||!targetOwners.contains(owner));
         }catch(ReflectiveOperationException|LinkageError|RuntimeException failure){return false;}
     }
+    // A lane that promises two unowned mobs must reject even an unrelated owner's
+    // target. singleOwnerLane intentionally permits that case for other combat policies.
+    static boolean confirmedUnowned(LivingEntity e){
+        if(e==null||!Stack.MATCH)return false;
+        try{
+            var x=io.github.manasmods.tensura.storage.TensuraStorages.getExistenceFrom(e);
+            if(x==null||Combat.owner(e)!=null||io.github.manasmods.tensura.util.SubordinateHelper.getSubordinateOwnerUUID(e)!=null
+                    ||e instanceof net.minecraft.world.entity.TamableAnimal tame&&tame.isTame())return false;
+            if(!Stack.UTILS)return true;
+            var method=Stack.EFFECTIVE_OWNERS;
+            return method!=null&&method.invoke(null,e) instanceof Set<?> owners&&owners.isEmpty();
+        }catch(ReflectiveOperationException|LinkageError|RuntimeException ex){return false;}
+    }
     /** A stock tamed clone has its own owner field. A separate existence graph may not override it. */
     static boolean tamedLane(LivingEntity actor,LivingEntity target,UUID tameOwner){
         var method=Stack.EFFECTIVE_OWNERS;

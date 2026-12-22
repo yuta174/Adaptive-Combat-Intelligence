@@ -22,6 +22,6 @@ abstract class CoercionHakiPushMixin {
     @WrapOperation(method="hakiPush",at=@At(value="INVOKE",target="Lnet/minecraft/world/entity/LivingEntity;push(Lnet/minecraft/world/phys/Vec3;)V"))
     private static void aci$afterForceMovement(LivingEntity victim,Vec3 vector,Operation<Void> original,
             LivingEntity expected,Entity source,ManasSkillInstance skill,int amp) {
-        if(DirectCoercion.allowNativePush(victim,source,skill,vector))original.call(victim,vector);
+        if(dev.tensura.aci.OriginsHeldFields.basePushWrite(victim,vector)&&DirectCoercion.allowNativePush(victim,source,skill,vector))original.call(victim,vector);
     }
 }

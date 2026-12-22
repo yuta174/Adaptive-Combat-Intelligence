@@ -25,7 +25,8 @@ public abstract class NightmaresMiasmaCastMixin {
                                 ServerLevel methodLevel,ManasSkillInstance skill,LivingEntity actor,int mode){
         if(!NightmaresQueuedFields.scoped(caster,skill,mode))return original.call(level,caster,aim);
         var locked=NightmaresQueuedFields.lockedRay(caster,skill,mode,aim);
-        return locked==null?null:SteelMagic.ground(level,locked.position(),1,24);
+        return locked==null?null:NightmaresQueuedFields.experimentInput(caster,skill,mode)
+            ?original.call(level,caster,aim):SteelMagic.ground(level,locked.position(),1,24);
     }
     private static final String START="Lcom/github/hvnbael/trnightmare/ability/magic/water/poison/PoisonMagic;startField(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/damagesource/DamageSource;ILnet/minecraft/world/phys/Vec3;DI)V";
     @WrapOperation(method="cast",at=@At(value="INVOKE",target=START))

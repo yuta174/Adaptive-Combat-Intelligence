@@ -23,10 +23,11 @@ public final class GravitySelf {
     private static final class Cast {
         final Mob actor; final LivingEntity enemy; final ManasSkillInstance skill; final int key;
         final ServerLevel level; final Tuning tuning;
+        final boolean warStep;
         boolean entered, debitTried, debited, speedTried, fallingTried, applied;
         int nativeDuration;
-        Cast(Mob actor,LivingEntity enemy,ManasSkillInstance skill,int key,ServerLevel level,Tuning tuning){
-            this.actor=actor;this.enemy=enemy;this.skill=skill;this.key=key;this.level=level;this.tuning=tuning;
+        Cast(Mob actor,LivingEntity enemy,ManasSkillInstance skill,int key,ServerLevel level,Tuning tuning,boolean warStep){
+            this.actor=actor;this.enemy=enemy;this.skill=skill;this.key=key;this.level=level;this.tuning=tuning;this.warStep=warStep;
         }
     }
     private static final StandardCast.Profile PROFILE=new StandardCast.Profile(AciApi.Role.BUFF,0,68,false,false,
@@ -34,7 +35,7 @@ public final class GravitySelf {
         (actor,target,skill)->target==actor&&eligible(actor,skill,Combat.currentHostile(actor)),target->null,true);
 
     static AciApi.Adapter adapter(ManasSkillInstance i){return exact(i)?PROFILE:null;}
-    static boolean tracked(AciApi.Adapter adapter){return adapter==PROFILE;}
+    static boolean tracked(AciApi.Adapter adapter){return adapter==PROFILE||adapter==GravityStep.INPUT;}
     static boolean exact(ManasSkillInstance i){
         return ScopedFields.baseVersion()&&ID.equals(i.getSkillId())&&i.getSkill().getClass()==GravityFieldSkill.class&&i.getModes()==3;
     }
@@ -45,7 +46,7 @@ public final class GravitySelf {
                 ||c.speedLevel<1||c.speedLevel>4||c.slowFallLevel<1||c.slowFallLevel>2)return null;
         return new Tuning(c.magiculeCost,c.cooldown,c.fieldDuration,c.speedLevel-1,c.slowFallLevel-1);
     }
-    private static boolean clear(Mob actor){
+    static boolean clear(Mob actor){
         return !actor.hasEffect(MobEffects.MOVEMENT_SPEED)&&!actor.hasEffect(MobEffects.SLOW_FALLING);
     }
     private static boolean posture(Mob actor){
@@ -62,12 +63,14 @@ public final class GravitySelf {
     private static boolean eligible(Mob actor,ManasSkillInstance skill,LivingEntity enemy){
         return Settings.gravitySelf&&exact(skill)&&clear(actor)&&meaningful(actor,enemy)&&tuning()!=null;
     }
-    static boolean press(Mob actor,LivingEntity target,LivingEntity enemy,ManasSkillInstance skill,int key,BooleanSupplier nativePress){
+    static boolean press(Mob actor,LivingEntity target,LivingEntity enemy,ManasSkillInstance skill,int key,boolean warStep,BooleanSupplier nativePress){
         if(ACTIVE.get()!=null||target!=actor||!(actor.level() instanceof ServerLevel level)||!level.getServer().isSameThread())return false;
         var tuning=tuning();
-        if(tuning==null||!eligible(actor,skill,enemy)||!Combat.authorizesGravitySelf(actor,enemy,skill,key))return false;
-        ACTIVE.set(new Cast(actor,enemy,skill,key,level,tuning));
-        try{return nativePress.getAsBoolean();}
+        if(tuning==null||!(warStep?GravityStep.approach(actor,enemy,skill,true):eligible(actor,skill,enemy))
+                ||!Combat.authorizesGravitySelf(actor,enemy,skill,key))return false;
+        var c=new Cast(actor,enemy,skill,key,level,tuning,warStep);
+        ACTIVE.set(c);
+        try{var submitted=nativePress.getAsBoolean();return submitted&&(!warStep||c.applied);}
         finally{ACTIVE.remove();}
     }
     private static Cast scope(LivingEntity actor){
@@ -76,7 +79,7 @@ public final class GravitySelf {
     }
     public static boolean scoped(LivingEntity actor){return scope(actor)!=null;}
     private static boolean live(Cast c,ManasSkillInstance skill,int key,int mode){
-        return c.skill==skill&&c.key==key&&mode==0&&Settings.gravitySelf&&exact(skill)&&posture(c.actor)
+        return c.skill==skill&&c.key==key&&mode==0&&(c.warStep?GravityStep.approach(c.actor,c.enemy,skill,false):Settings.gravitySelf)&&exact(skill)&&posture(c.actor)
             &&c.actor.level()==c.level&&c.level.getServer().isSameThread()&&c.tuning.equals(tuning())
             &&c.actor.distanceToSqr(c.enemy)<=MAX_DISTANCE_SQ&&Combat.authorizesGravitySelf(c.actor,c.enemy,skill,key);
     }
@@ -121,5 +124,6 @@ public final class GravitySelf {
         var c=scope(actor);
         return c==null||c.applied&&c.level==level&&live(c,skill,key,mode);
     }
+    static boolean warScope(LivingEntity actor){var c=scope(actor);return c!=null&&c.warStep;}
     private GravitySelf(){}
 }

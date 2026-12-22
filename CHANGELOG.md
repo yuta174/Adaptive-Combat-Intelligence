@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.129 development snapshot
+
+- Added guarded native casting paths, extended learned-skill selection and optional provider bindings.
+- Added registry inventories and actor-specific branch inspection.
+- Added optional NPC race binding and normal evolution with native prerequisites and provider reservations.
+- Preserved the NEF bridge. See NATIVE-PROGRESSION.md for scope. Runtime qualification is pending.
+
 ## 0.1.102-wind-250-lab
 
 - Adds learned, unmastered Wind Blade and Wind Cutter for ordinary unowned Zombies fighting eligible mobs on the pinned NeoForge 21.1.250 base profile.

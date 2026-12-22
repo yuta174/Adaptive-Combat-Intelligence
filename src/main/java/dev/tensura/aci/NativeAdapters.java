@@ -4,6 +4,9 @@ import io.github.manasmods.tensura.util.ObjectSelectionHelper;
 import io.github.manasmods.tensura.ability.magic.aspectual.barrier.BarrierMagic;
 import io.github.manasmods.tensura.ability.magic.aspectual.barrier.MagicBarrierMagic;
 import io.github.manasmods.tensura.registry.effect.TensuraMobEffects;
+import io.github.manasmods.tensura.entity.monster.GreaterDaemonEntity;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.*;
 import java.lang.reflect.Field;
 import java.util.*;
@@ -33,13 +36,31 @@ final class NativeAdapters {
         Map.entry(P+"aspectual.wind.WindProtectionMagic",new Spec(BUFF,73,false,false,"tensura:WIND_PROTECTION",0,true,false)),
         Map.entry(P+"aspectual.recovery.AntidoteMagic",new Spec(BUFF,94,false,false,null,0,false,false)));
     private static final Map<Class<?>,Optional<AciApi.Adapter>> CACHE=new HashMap<>();
-    static AciApi.Adapter get(ManasSkillInstance i){if(barrierSkill(i))return BARRIER;Class<?> c=i.getSkill().getClass(); Spec s=SPECS.get(c.getName()); if(s==null)return ProjectileSpells.adapter(i);return CACHE.computeIfAbsent(c,k->create(k,s)).orElse(null);}
+    static AciApi.Adapter get(ManasSkillInstance i){if(barrierSkill(i))return BARRIER;
+        if (SpiritPulse.matches(i)) return SpiritPulse.INPUT;
+        var art = NativeCombatArts.adapter(i);
+        if (art != null) return art;
+        Class<?> c=i.getSkill().getClass(); Spec s=SPECS.get(c.getName()); if(s==null)return ProjectileSpells.adapter(i);return CACHE.computeIfAbsent(c,k->create(k,s)).orElse(null);}
     private static final StandardCast.Profile BARRIER = new StandardCast.Profile(BUFF, 0, 72, false, true,
         (actor, skill) -> 1, (actor, skill, range) -> null,
         (actor, target, skill) -> actor == target && Combat.currentHostile(actor) != null
+            && (!VerifiedLanes.barrierCaster(actor) || VerifiedLanes.barrier(actor,skill,0))
             && !actor.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.PHYSICAL_BARRIER))
             && !actor.hasEffect(TensuraMobEffects.getReference(TensuraMobEffects.MAGIC_BARRIER)),
         target -> null);
+
+    private static final ResourceLocation GREATER_DAEMON=ResourceLocation.parse("tensura:greater_daemon");
+    private static final ResourceLocation MAGIC_BARRIER=ResourceLocation.parse("tensura:magic_barrier");
+
+    // The exact stock Greater Daemon owns this pair even before it is wounded:
+    // its later charge can overwrite the generic barrier and add its native heal.
+    // No other Greater Daemon skill or another actor's barriers are vetoed.
+    static boolean stockOwnsMagicBarrier(Mob actor,ManasSkillInstance skill){
+        return actor.getClass()==GreaterDaemonEntity.class&&MAGIC_BARRIER.equals(skill.getSkillId())
+            &&skill.getSkill().getClass()==MagicBarrierMagic.class&&skill.getModes()==1
+            &&GREATER_DAEMON.equals(BuiltInRegistries.ENTITY_TYPE.getKey(actor.getType()))
+            &&VerifiedLanes.pinnedCore();
+    }
 
     static boolean barrierSkill(ManasSkillInstance skill) {
         if (skill.getSkillId() == null) return false;

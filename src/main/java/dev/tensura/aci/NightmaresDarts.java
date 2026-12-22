@@ -29,6 +29,9 @@ public final class NightmaresDarts {
         return ID.equals(skill.getSkillId())&&NightmaresSupport.matched()
             &&TYPE.equals(skill.getSkill().getClass().getName())?Binding.ADAPTER:List.of();
     }
+    static boolean enabled(Mob actor,ManasSkillInstance skill){
+        return Settings.projectiles || ID.equals(skill.getSkillId()) && LearnedFamilies.fieldControl(actor,skill);
+    }
     static boolean delayed(AciApi.Adapter a){return a instanceof Profile;}
 
     public interface DartAccess {
@@ -45,7 +48,8 @@ public final class NightmaresDarts {
             if(actor==null||recipient==null||recipient!=target.get()||ability==null
                 ||!(actor.level() instanceof ServerLevel level)||recipient.level()!=level
                 ||!level.getServer().isSameThread()||level.getGameTime()!=lands
-                ||!Objects.equals(owner,Combat.owner(actor))||!Settings.projectiles
+                ||!Objects.equals(owner,Combat.owner(actor))||!enabled(actor,ability) || !Settings.legacyNativeAdapters && Settings.fieldControl
+                    && (actor.getTarget()!=recipient || !LearnedFamilies.fieldControl(actor,ability))
                 ||actor.distanceToSqr(recipient)>range*range
                 ||SkillAPI.getSkillsFrom(actor).getSkill(ID).orElse(null)!=ability
                 ||NightmaresOgres.matches(actor)&&!NightmaresOgres.ownsSkillLane(ID))return false;
@@ -121,7 +125,7 @@ public final class NightmaresDarts {
             return ObjectSelectionHelper.getTargetingEntity(actor,range(actor,skill),false,true);
         }
         public boolean eligible(Mob actor,LivingEntity target,ManasSkillInstance skill){
-            return Settings.nightmaresMagic&&Settings.projectiles
+            return Settings.nightmaresMagic&&enabled(actor,skill)
                 &&actor.level().getGameTime()>=NO_OVERLAP.getOrDefault(actor,Long.MIN_VALUE);
         }
     }

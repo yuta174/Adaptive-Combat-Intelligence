@@ -4,6 +4,7 @@ import dev.tensura.aci.mixin.StrengthConfigAccessor;
 import io.github.manasmods.manascore.skill.api.ManasSkillInstance;
 import io.github.manasmods.tensura.ability.skill.common.StrengthSkill;
 import io.github.manasmods.tensura.registry.effect.TensuraMobEffects;
+import io.github.manasmods.tensura.storage.TensuraStorages;
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
@@ -23,11 +24,11 @@ public final class StrengthPress {
     private record Tuning(double cost,int duration,int amp,int cooldown,boolean mastered){}
     private static final class Cast {
         final Mob actor;final LivingEntity enemy;final ManasSkillInstance skill;final int key;
-        final ServerLevel world;final Tuning tuning;
+        final ServerLevel world;final Tuning tuning;final boolean mark;
         boolean storing,dispatching,entered,debitTried,debited,cdSet,installTried,applied;
         MobEffectInstance pending,installed;
-        Cast(Mob actor,LivingEntity enemy,ManasSkillInstance skill,int key,ServerLevel world,Tuning tuning){
-            this.actor=actor;this.enemy=enemy;this.skill=skill;this.key=key;this.world=world;this.tuning=tuning;
+        Cast(Mob actor,LivingEntity enemy,ManasSkillInstance skill,int key,ServerLevel world,Tuning tuning,boolean mark){
+            this.actor=actor;this.enemy=enemy;this.skill=skill;this.key=key;this.world=world;this.tuning=tuning;this.mark=mark;
         }
     }
     private static final StandardCast.Profile PROFILE=new StandardCast.Profile(AciApi.Role.BUFF,0,67,false,false,
@@ -68,17 +69,27 @@ public final class StrengthPress {
             ||!eligible(actor,enemy,skill)||!Combat.authorizesStrengthPress(actor,enemy,skill,key))return false;
         var t=tuning(actor,skill);
         if(t==null)return false;
-        var cast=new Cast(actor,enemy,skill,key,level,t);
+        var cast=new Cast(actor,enemy,skill,key,level,t,false);
         ACTIVE.set(cast);
         try{original.getAsBoolean();return cast.applied;}
         finally{ACTIVE.remove();}
     }
+    static boolean markLauren(Mob actor,Mob foe,ManasSkillInstance i,int key,BooleanSupplier original){
+        if(ACTIVE.get()!=null||!(actor.level() instanceof ServerLevel l)||!MarkLaurenStrength.authority(actor,foe,i,key)
+            ||!i.canActivateSkill(actor,0)||i.onCoolDown(0)||actor.hasEffect(effect())||!posture(actor,foe))return false;
+        var t=tuning(actor,i);
+        if(t==null||t.cost!=30||t.duration!=1200||t.amp!=0||t.cooldown!=63||t.mastered)return false;
+        var cast=new Cast(actor,foe,i,key,l,t,true);
+        ACTIVE.set(cast);
+        try{original.getAsBoolean();return cast.applied;}finally{ACTIVE.remove();}
+    }
     private static Cast scope(LivingEntity entity){var c=ACTIVE.get();return c!=null&&c.actor==entity?c:null;}
     public static boolean scoped(LivingEntity entity){return scope(entity)!=null;}
     private static boolean live(Cast c,ManasSkillInstance skill,int key,int mode){
-        return c.skill==skill&&c.key==key&&mode==0&&enabled(c.actor,skill)&&exact(skill)&&!skill.isToggled()
+        return c.skill==skill&&c.key==key&&mode==0&&(c.mark||enabled(c.actor,skill))&&exact(skill)&&!skill.isToggled()
             &&c.actor.level()==c.world&&c.world.getServer().isSameThread()&&c.tuning.equals(tuning(c.actor,skill))
-            &&posture(c.actor,c.enemy)&&Combat.authorizesStrengthPress(c.actor,c.enemy,skill,key);
+            &&posture(c.actor,c.enemy)&&(c.mark?c.enemy instanceof Mob foe&&MarkLaurenStrength.authority(c.actor,foe,skill,key)
+                :Combat.authorizesStrengthPress(c.actor,c.enemy,skill,key));
     }
     /** Reject recursive storage presses before a nested activation event can open the lane. */
     public static boolean storageCall(LivingEntity actor,ManasSkillInstance skill,int key,int mode,BooleanSupplier original){
@@ -106,7 +117,14 @@ public final class StrengthPress {
     public static boolean debit(LivingEntity actor,ManasSkillInstance skill,int key,int mode,BooleanSupplier original){
         var c=scope(actor);if(c==null)return original.getAsBoolean();
         if(!c.entered||c.debitTried||!live(c,skill,key,mode)||actor.hasEffect(effect()))return true;
-        c.debitTried=true;boolean out=original.getAsBoolean();c.debited=!out;return out;
+        c.debitTried=true;
+        if(!c.mark){boolean out=original.getAsBoolean();c.debited=!out;return out;}
+        var x=TensuraStorages.getExistenceFrom(actor);if(x==null)return true;
+        double mp=x.getMagicule(),ap=x.getAura();
+        if(!Double.isFinite(mp)||!Double.isFinite(ap)||mp<c.tuning.cost)return true;
+        boolean out=original.getAsBoolean();
+        c.debited=!out&&Math.abs(mp-x.getMagicule()-c.tuning.cost)<.001&&Math.abs(ap-x.getAura())<.001;
+        return !c.debited;
     }
     public static boolean cooldown(LivingEntity actor,ManasSkillInstance skill,int key,int mode,int ticks){
         var c=scope(actor);if(c==null)return true;

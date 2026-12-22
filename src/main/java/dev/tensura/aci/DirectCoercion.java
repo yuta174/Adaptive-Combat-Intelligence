@@ -19,6 +19,8 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.ElderGuardian;
+import io.github.manasmods.tensura.entity.monster.DirewolfEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -49,7 +51,7 @@ public final class DirectCoercion {
         (actor,skill,range)->{var target=Combat.currentHostile(actor);
             return ordinary(target)&&firstSample(actor,target,range)!=null?target:null;},
         (actor,target,skill)->{
-            var c=config();if(c==null||!Settings.directSkills||!ordinary(target)||actor.distanceToSqr(target)<=4)return false;
+            var c=config();if(c==null||!allowed(actor,target,skill)||!ordinary(target)||actor.distanceToSqr(target)<=4)return false;
             var s=strength(actor,target,skill,c);
             return s!=null&&(canImprove(target,fear(),s.amplifier,c.duration)
                 ||canImprove(target,MobEffects.WEAKNESS,s.amplifier,c.duration));
@@ -60,8 +62,30 @@ public final class DirectCoercion {
     }
     static AciApi.Adapter adapter(ManasSkillInstance skill) {return exact(skill)?PROFILE:null;}
     static boolean tracked(AciApi.Adapter adapter) {return adapter==PROFILE;}
-    static boolean pollReady(ManasSkillInstance skill) {
-        return Settings.directSkills&&exact(skill)&&config()!=null&&scale(skill)>0;
+    // Only the normal learned-skill scan reaches this opt-in. No generic direct skills.
+    static boolean elderCandidate(Mob actor, ManasSkillInstance skill) {
+        return Settings.elderGuardianCoercion && ID.equals(skill.getSkillId())
+            && actor.getClass() == ElderGuardian.class && Combat.ordinaryMovementMob(actor)
+            && !actor.isVehicle() && !actor.isPassenger() && Combat.owner(actor) == null;
+    }
+
+    // Direwolf stock combat performs this same learned skill as a native roar,
+    // including Weakness and Fear. Do not take its second, Manas-input path.
+    static boolean stockOwns(Mob actor, ManasSkillInstance skill) {
+        return actor instanceof DirewolfEntity && ID.equals(skill.getSkillId());
+    }
+
+    private static boolean allowed(Mob actor, LivingEntity target, ManasSkillInstance skill) {
+        if(stockOwns(actor,skill))return false;
+        if (Settings.elderGuardianCoercion && actor instanceof ElderGuardian)
+            return elderCandidate(actor,skill) && target instanceof Mob && actor.getTarget() == target
+                && NativeOwnership.matched() && NativeOwnership.singleOwnerLane(actor,target,null);
+        return Settings.legacyNativeAdapters && Settings.directSkills;
+    }
+
+    static boolean pollReady(Mob actor, ManasSkillInstance skill) {
+        return !stockOwns(actor,skill) && (elderCandidate(actor,skill) || (Settings.legacyNativeAdapters && Settings.directSkills))
+            && exact(skill) && config()!=null && scale(skill)>0;
     }
     private static Holder<MobEffect> fear(){return TensuraMobEffects.getReference(TensuraMobEffects.FEAR);}
 
@@ -120,7 +144,7 @@ public final class DirectCoercion {
     }
 
     static boolean press(Mob actor,LivingEntity target,ManasSkillInstance skill,BooleanSupplier original) {
-        if(ACTIVE.get()!=null||!ordinary(target))return false;
+        if(ACTIVE.get()!=null||!ordinary(target)||!allowed(actor,target,skill))return false;
         var config=config();if(config==null)return false;
         var strength=strength(actor,target,skill,config);if(strength==null)return false;
         ACTIVE.set(new Cast(actor,target,skill,config,strength));
@@ -133,12 +157,12 @@ public final class DirectCoercion {
 
     public static boolean claim(LivingEntity actor,ManasSkillInstance skill,int mode){
         var c=scope(actor);if(c==null)return true;
-        if(c.entered||c.skill!=skill||mode!=0||!pollReady(skill))return false;
+        if(c.entered||c.skill!=skill||mode!=0||!pollReady(c.caster,skill)||!allowed(c.caster,c.target,skill))return false;
         c.entered=true;return true;
     }
 
     private static boolean live(Cast c,ManasSkillInstance skill,int mode){
-        return c.entered&&Settings.directSkills&&c.skill==skill&&mode==0&&ordinary(c.target)
+        return c.entered&&allowed(c.caster,c.target,skill)&&c.skill==skill&&mode==0&&ordinary(c.target)
             &&c.config.equals(config())&&c.strength.equals(strength(c.caster,c.target,skill,c.config))
             &&Combat.authorizesDirectPress(c.caster,c.target,skill,mode);
     }
