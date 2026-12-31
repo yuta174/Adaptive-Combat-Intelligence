@@ -2,7 +2,7 @@
 
 ## 0.1.289-integrated-lab — native evolution interoperability
 
-**Status: experimental lab snapshot. Manual GitHub asset upload pending.**
+**Status: experimental prerelease. Source archive uploaded and checksum verified; no compiled JAR is attached.**
 
 ### Native evolution
 
@@ -33,12 +33,13 @@
 - 705 / 705 conditional race classes, including six existing-holder-only profiles.
 - These are implementation counts, not gameplay certification.
 
-### Artifact identity
+### Artifact identity and publication
 
-- Source archive: ACI-v289-Compiled-Source.zip
+- Published source asset: ACI-v289-Compiled-Source.zip
 - Source ZIP SHA-256: 830c71a6233527cf1b7dec66a31d1517924c7dbc27ca39db1d943cc64b3804ab
 - Expected compiled JAR SHA-256 from the build report: 06ba4ed0308a96a113b5bfdc84bb4c2dd4820c738c30cfc301dce3b9edd6b365
-- The source ZIP does not contain the compiled JAR.
+- The source ZIP does not contain the compiled JAR. No compiled JAR is attached to the prerelease.
+- [View the published v289 prerelease and source asset](https://github.com/yuta174/Adaptive-Combat-Intelligence/releases/tag/v0.1.289-integrated-lab).
 
 See [BUILD-REPORT-v289.md](BUILD-REPORT-v289.md), [RELEASE-NOTES-v289.md](RELEASE-NOTES-v289.md), and [RELEASE-HANDOFF-v289.md](RELEASE-HANDOFF-v289.md). Do not install two ACI versions together.
 
