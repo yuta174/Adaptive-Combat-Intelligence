@@ -1,42 +1,38 @@
-> **Unverified branch:** See [ACI source draft v181](DRAFT-v181.md) for scope and verification status. This is not a release.
-
 # Adaptive Combat Intelligence
 
-## Development branch 0.1.129
+## Current development checkpoint: 0.1.289 integrated lab
 
-[Native progression and casting setup](NATIVE-PROGRESSION.md) covers this branch. Java 21 compilation succeeded. Gameplay qualification is pending. Experimental features require explicit opt-in. The private offline Skeleton profile is omitted, so that optional path stays disabled. No binary release accompanies this branch.
+The latest documented build is **ACI 0.1.289**, targeting Minecraft 1.21.1, Java 21, NeoForge 21.1.250 and Tensura Reincarnated 2.0.1.5.
 
-The release notes below apply to 0.1.102.
+- **Skill implementation coverage:** 1,334 / 1,719 scoped routes (77.6%).
+- **Race coverage:** 705 / 705 conditional race classes, including six existing-holder-only profiles.
+- **Native evolution:** verified interoperability with Tensura's force-evolution command and Ascension 3.0.1's subordinate Evolve/Check interface.
+- **Build checks:** Java compilation and identity checks passed; the packaged JAR reached client texture-atlas startup and dedicated-server world-ready in the isolated lab.
+- **Limits:** human UI click-through, broad gameplay, skill-by-skill behavior and multiplayer protocol qualification remain unverified. Full addon pack required. Base-only compatibility remains unresolved. No live Vance changes were made.
 
-Adaptive Combat Intelligence (ACI) lets eligible Tensura mobs cast supported skills they already possess. Tensura controls the native effects, requirements, cooldowns and costs.
+Read the complete [0.1.289 build report](BUILD-REPORT-v289.md) before installing. These are implementation and lab-verification figures, not a stable-release or universal-compatibility claim. Replace the previous ACI JAR; never install two ACI versions together.
 
-## 0.1.102 Wind lab prerelease scope
+### Artifact integrity
 
-The tested runtime is **Minecraft 1.21.1, Java 21 and NeoForge 21.1.250** with the exact six base mods below. The dedicated server runs ACI. Two matching graphical clients connected as spectators without ACI installed and observed server-side gameplay. Wider modpacks, mastered Wind modes, direct player targeting and sustained production deployment are outside this qualification.
+- JAR SHA-256: `06ba4ed0308a96a113b5bfdc84bb4c2dd4820c738c30cfc301dce3b9edd6b365`
+- Source ZIP SHA-256: `830c71a6233527cf1b7dec66a31d1517924c7dbc27ca39db1d943cc64b3804ab`
 
-| Dependency | Version | SHA-256 |
-| --- | --- | --- |
-| Tensura Reincarnated | 2.0.1.5 | `e89a4c8d3c67082ce4c21e8f0bf53098cf4cccf1b26499aa1ebb7b38b5540549` |
-| ManasCore | 4.0.0.2 | `29c4bbdb2ff97518a655d189cb94fdca1f8807380e93c27d260bd75a188a508d` |
-| Architectury API | 13.0.8 | `5ec578f814e8cca87aeffa6e424032e78d9ea5ea6b603dd834c2dc13c31141ee` |
-| GeckoLib | 4.9.3 | `20a1995e4074f387ff549e2c57ea79dd7d41ee83c6afb9dd6a6e840e592d1c47` |
-| SmartBrainLib | 1.16.7 | `fe0d5b2be0d721828526507a1bf0912782b8c3daf195839901550a576dc78cbf` |
-| TerraBlender | 4.1.0.8 | `0c49b5ef447a7f09100e9a210888a7347fbda0aa75322063991f6063b25fe3f9` |
+**Repository sync note:** this commit adds the v0.1.289 verification report and updates project documentation. The matching v0.1.289 source ZIP and JAR were not available as files to this GitHub session, so the source tree and release assets have not been replaced by this documentation-only sync. The checksums above identify the separately built artifacts; they do not mean those files are attached here.
 
-On this profile, install `tensura_aci-0.1.102-wind-250-lab.jar` in the dedicated server's `mods` folder and remove earlier ACI versions from that folder. Players need the matching base profile. The qualified Wind modes run through the default verified path and require the mob to possess the corresponding skill. The tested JAR's SHA-256 is `f7c1b57c68e49d8c1405f9da930ac1815cf4a3b4eced62c82b91224012c27dd6`.
+## Project purpose
 
-In the isolated connected test, Wind Blade dealt 20 damage in one native event and Wind Cutter dealt 40 total damage in two events from the same projectile. Each cast launched one projectile and paid 500 magicules once. Spirit restrictions, allied obstruction, target withdrawal, and the Healer control passed. Dedicated Recovery and Full Recovery regression passed 93 checks on the same production build. The release does not qualify production modpacks.
+Adaptive Combat Intelligence (ACI) lets eligible Tensura mobs autonomously use supported skills they already possess. Native Tensura logic remains responsible for effects, requirements, cooldowns and costs. ACI's longer-term roadmap is:
 
-## Build from source
+1. Mobs use their existing skills reliably.
+2. Mobs select skills intelligently for their situation.
+3. Mobs learn, adapt and counter opponents.
 
-The original build uses Java 21 and Gradle 9.2.1 with a locally installed NeoForge **21.1.262 compile SDK**. This SDK version is separate from the .250 runtime qualification above. Obtain the required mod JARs independently and place any optional compile-time addon dependencies in a separate local directory.
+## Build environment
 
-```sh
-./gradlew --offline aciJar \
-  -PneoForgeServer=/path/to/neoforge-21.1.262-server \
-  -PcompileAddons=/path/to/local-compile-dependencies
-```
+The latest documented lab targets Java 21, Minecraft 1.21.1 and NeoForge 21.1.250 with matching Tensura/addon dependencies. Rebuild instructions and exact dependency requirements must be taken from the source snapshot's own build files and handoff documentation. Do not assume the older 0.1.102 instructions below describe the v0.1.289 source.
 
-The JAR is written to `build/libs`. Run `bash tools/test-isolated.sh` for dependency-free policy checks, or `bash tools/test-policies.sh` after building for the full policy suite. Older engineering documents describe older versions.
+## Historical checkpoints
 
-ACI source is available under the [MIT License](LICENSE).
+- [Native progression notes](NATIVE-PROGRESSION.md) describe earlier development work and are retained as historical engineering context.
+- [Changelog](CHANGELOG.md) records prior snapshots and the 0.1.289 checkpoint.
+- [MIT License](LICENSE).
