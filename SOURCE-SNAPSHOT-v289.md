@@ -1,6 +1,6 @@
 # ACI 0.1.289 source snapshot
 
-## Verified supplied archive
+## Verified and published archive
 
 - Archive name: ACI-v289-Compiled-Source.zip
 - SHA-256: 830c71a6233527cf1b7dec66a31d1517924c7dbc27ca39db1d943cc64b3804ab
@@ -12,7 +12,7 @@
 - Gradle project version: 0.1.289-integrated-lab
 - NeoForge mod metadata version: 0.1.289-integrated-lab
 
-The archive SHA-256 was recomputed from the user-supplied file and matches the source ZIP checksum recorded in the v289 build report.
+The archive SHA-256 was recomputed from the supplied file and matches the checksum reported by GitHub for the uploaded release asset.
 
 ## Build target and dependencies
 
@@ -45,8 +45,8 @@ The following are not claimed as complete: human UI click-through, broad natural
 
 ## GitHub publication status
 
-The archive identity is verified, but the source ZIP and compiled JAR still need to be attached manually to the GitHub release. The source tree in the repository has not been replaced by all 1,681 extracted files as part of this documentation-only update.
+The source archive is attached to the [published v0.1.289-integrated-lab prerelease](https://github.com/yuta174/Adaptive-Combat-Intelligence/releases/tag/v0.1.289-integrated-lab). GitHub reports the uploaded asset as ACI-v289-Compiled-Source.zip, 3,798,026 bytes, with the matching SHA-256 shown above.
 
-Suggested prerelease tag: v0.1.289-integrated-lab.
+The release does not include a compiled JAR. The source tree tracked in the repository has not been replaced by all 1,681 extracted archive files as part of this documentation update.
 
-See [BUILD-REPORT-v289.md](BUILD-REPORT-v289.md), [RELEASE-NOTES-v289.md](RELEASE-NOTES-v289.md), and [RELEASE-HANDOFF-v289.md](RELEASE-HANDOFF-v289.md) for verification and upload details.
+See [BUILD-REPORT-v289.md](BUILD-REPORT-v289.md), [RELEASE-NOTES-v289.md](RELEASE-NOTES-v289.md), and [RELEASE-HANDOFF-v289.md](RELEASE-HANDOFF-v289.md) for the build evidence, user-facing notes, and publication record.
