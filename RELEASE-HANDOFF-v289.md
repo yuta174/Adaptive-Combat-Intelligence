@@ -1,6 +1,6 @@
-# ACI v289 GitHub release handoff
+# ACI v289 release record
 
-This document prepares the v289 release text and asset checklist. The maintainer must attach the actual files through GitHub Releases. Do not mark the release published until the uploaded assets have been checked.
+The v289 experimental prerelease has been published on GitHub. The release page and uploaded source asset have been checked.
 
 ## Suggested release metadata
 
@@ -28,9 +28,9 @@ Optional separate binary asset, **only if the exact JAR is available and its has
 
 Do not rename the source ZIP to a JAR or claim the JAR is attached when it is not.
 
-## Release description text
+## Public release description
 
-Copy the following into the GitHub release description:
+The following is the public-facing announcement text. It contains no publisher instructions:
 
 ---
 
@@ -62,13 +62,11 @@ See the repository's BUILD-REPORT-v289.md and RELEASE-NOTES-v289.md for full ver
 
 ---
 
-## Before publishing
+## Publication verification
 
-1. Upload ACI-v289-Compiled-Source.zip as a source asset.
-2. Upload a compiled JAR only if you have the actual binary and its SHA-256 matches the expected value above.
-3. Recompute the checksum of each downloaded GitHub asset and compare it with this document.
-4. Keep the release marked as a prerelease and do not mark it as the latest stable version.
-5. Confirm the release page shows the expected asset names and sizes.
+1. The release is published as a prerelease, not marked as the latest stable version.
+2. ACI-v289-Compiled-Source.zip is uploaded and its GitHub-reported SHA-256 matches the expected value above.
+3. No compiled JAR is attached. Do not claim one is downloadable.
 
 ## Build reminder
 
