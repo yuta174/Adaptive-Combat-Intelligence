@@ -2,7 +2,7 @@
 
 ## Current checkpoint: 0.1.289-integrated-lab
 
-**Status: experimental lab build, not a stable release.**
+**Status: experimental prerelease, not a stable release.**
 
 Adaptive Combat Intelligence (ACI) enables eligible Tensura NPCs to use supported skills they already possess. ACI is designed to route decisions through the mods' existing native systems wherever possible, preserving native skill requirements, payments, effects, cooldowns, and evolution rules rather than creating duplicate versions of them.
 
@@ -14,7 +14,7 @@ The current source snapshot is **0.1.289-integrated-lab** for **Minecraft 1.21.1
 - **Verification:** Java compilation and mod-identity checks passed; the packaged JAR reached client texture-atlas startup and dedicated-server world-ready in the isolated lab.
 - **Qualification limits:** human UI click-through, broad gameplay, skill-by-skill behavior, and multiplayer protocol qualification are not complete. The full pinned addon pack is required; base-only compatibility remains unresolved.
 
-Read the [v289 build report](BUILD-REPORT-v289.md), [release notes](RELEASE-NOTES-v289.md), [source snapshot manifest](SOURCE-SNAPSHOT-v289.md), and [manual release handoff](RELEASE-HANDOFF-v289.md) before testing or distributing this build.
+Read the [v289 build report](BUILD-REPORT-v289.md), [release notes](RELEASE-NOTES-v289.md), [source snapshot manifest](SOURCE-SNAPSHOT-v289.md), and [publication record](RELEASE-HANDOFF-v289.md) before testing or distributing this build.
 
 ## What changed in v289
 
@@ -50,7 +50,7 @@ The v289 report requires the **full pinned addon pack** for its tested environme
 
 ## Installation and safety
 
-The supplied **ACI-v289-Compiled-Source.zip** is a **source archive**, not a Minecraft mod JAR. Do not place the ZIP in a mods folder.
+The published **ACI-v289-Compiled-Source.zip** is a **source archive**, not a Minecraft mod JAR. Do not place the ZIP in a mods folder.
 
 When the matching compiled JAR is available:
 
@@ -94,19 +94,20 @@ The build script checks Java 21 and validates that the mod metadata version matc
 - [v289 build and verification report](BUILD-REPORT-v289.md)
 - [v289 release notes](RELEASE-NOTES-v289.md)
 - [v289 source archive manifest](SOURCE-SNAPSHOT-v289.md)
-- [v289 manual GitHub release handoff](RELEASE-HANDOFF-v289.md)
+- [v289 publication record](RELEASE-HANDOFF-v289.md)
 - [Native progression engineering notes](NATIVE-PROGRESSION.md)
 - [Changelog](CHANGELOG.md)
 - [MIT License](LICENSE)
 
 ## Artifact and publication status
 
-The supplied source archive was checked locally:
+The source archive is published as an asset on the [v0.1.289-integrated-lab GitHub prerelease](https://github.com/yuta174/Adaptive-Combat-Intelligence/releases/tag/v0.1.289-integrated-lab).
 
-- File: **ACI-v289-Compiled-Source.zip**
-- Size: 3,798,026 bytes
-- SHA-256: **830c71a6233527cf1b7dec66a31d1517924c7dbc27ca39db1d943cc64b3804ab**
+- **File:** ACI-v289-Compiled-Source.zip
+- **Size:** 3,798,026 bytes
+- **SHA-256:** 830c71a6233527cf1b7dec66a31d1517924c7dbc27ca39db1d943cc64b3804ab
+- **Asset status:** uploaded and checksum verified.
 
-The build report records the expected JAR SHA-256 as **06ba4ed0308a96a113b5bfdc84bb4c2dd4820c738c30cfc301dce3b9edd6b365**. The source ZIP does not contain that JAR.
+The build report records the expected JAR SHA-256 as **06ba4ed0308a96a113b5bfdc84bb4c2dd4820c738c30cfc301dce3b9edd6b365**. The published source ZIP does not contain that JAR, and no compiled JAR is currently listed as a release asset.
 
-**Manual asset upload is pending.** The v289 source archive has been verified, but it is not yet attached to a GitHub release. This documentation update does not claim that the repository's tracked Java source tree has been replaced by the archive, or that a v289 binary release has been published. Follow [RELEASE-HANDOFF-v289.md](RELEASE-HANDOFF-v289.md) to attach the correct file and verify its checksum.
+The release is an experimental prerelease, not a stable or production-certified version. The repository's tracked Java source tree has not been replaced by all files from the source archive as part of this documentation update. See the [v289 publication record](RELEASE-HANDOFF-v289.md) for the verified publication details.
