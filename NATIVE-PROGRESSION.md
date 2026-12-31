@@ -1,3 +1,11 @@
+# Native progression engineering notes
+
+> **Historical document:** this file contains earlier ACI 0.1.129 development instructions and must not be treated as the current 0.1.289 configuration guide. The current checkpoint and qualification limits are in [BUILD-REPORT-v289.md](BUILD-REPORT-v289.md). Do not copy old experimental properties into a newer build without checking its own config schema.
+
+## Current v0.1.289 checkpoint
+
+The v0.1.289 lab verified native Tensura force-evolution interoperability for qualified ACI NPC races and the Ascension 3.0.1 subordinate Evolve/Check interface. See the build report for exact behavior, test conditions, artifact hashes and remaining limitations.
+
 # ACI 0.1.129 native progression preview
 
 This development snapshot compiled under Java 21 against NeoForge 21.1.262. Runtime behavior is unverified. Use a disposable world. Earlier gameplay evidence applies only to its original versions. Keep backups of worlds and configurations before testing, since replacing the JAR does not reverse native progression.
