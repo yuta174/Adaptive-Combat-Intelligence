@@ -52,13 +52,13 @@ The tested lab used the full pinned addon pack. Base-only Tensura compatibility 
 
 Human UI click-through, broad natural gameplay, skill-by-skill qualification, and multiplayer protocol qualification remain outstanding. This build is experimental and should first be tested in a backed-up disposable environment. No live Vance server or world was changed.
 
-The source ZIP does not contain a compiled JAR. Replace v288 rather than installing both versions together.
+The published source ZIP does not contain a compiled JAR. Replace v288 rather than installing both versions together.
 
-## Artifact checksums
+## Artifact checksums and publication
 
-- Source archive ACI-v289-Compiled-Source.zip: 830c71a6233527cf1b7dec66a31d1517924c7dbc27ca39db1d943cc64b3804ab
+- Published source archive ACI-v289-Compiled-Source.zip: 830c71a6233527cf1b7dec66a31d1517924c7dbc27ca39db1d943cc64b3804ab
 - Expected compiled JAR tensura_aci-0.1.289-integrated-lab.jar: 06ba4ed0308a96a113b5bfdc84bb4c2dd4820c738c30cfc301dce3b9edd6b365
 
-The JAR checksum is transcribed from the v289 build report; the JAR is not inside the source ZIP.
+The JAR checksum is transcribed from the v289 build report; the JAR is not attached to the prerelease. The source ZIP is available from the [published GitHub release](https://github.com/yuta174/Adaptive-Combat-Intelligence/releases/tag/v0.1.289-integrated-lab).
 
-See [BUILD-REPORT-v289.md](BUILD-REPORT-v289.md) for the test evidence and [RELEASE-HANDOFF-v289.md](RELEASE-HANDOFF-v289.md) for manual asset upload instructions.
+See [BUILD-REPORT-v289.md](BUILD-REPORT-v289.md) for the test evidence and [RELEASE-HANDOFF-v289.md](RELEASE-HANDOFF-v289.md) for the publication record.
